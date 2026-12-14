@@ -3,6 +3,21 @@
 All notable changes to ArmorRepair are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) with a version per release.
 
+## [4.6.1]
+
+### Fixed
+
+- **the AimHelper no longer tracks targets through walls**: targeting had
+  no line-of-sight check - the closest living target inside the FOV cone
+  and range was aimed at even when a wall, a floor or any other block
+  stood in between, so the camera kept snapping onto players you could
+  not actually see. Targeting now requires a clear line of sight: the
+  vanilla client ray trace from the player's eyes to the target's; any
+  block in between hides the target, and the closest target you can
+  actually see is aimed at instead. The sight check runs last in the
+  candidate filter, so the ray is only traced for a candidate that would
+  beat the current target.
+
 ## [4.6.0]
 
 ### Added

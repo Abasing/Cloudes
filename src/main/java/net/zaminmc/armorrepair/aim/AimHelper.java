@@ -21,7 +21,10 @@ import net.zaminmc.armorrepair.ArmorRepairConfig;
  * players or both) is aimed at with the configured strength - while the
  * attack key is held, or always with requireClick off. Only in-game
  * (v4.4.1): while any screen is open - inventory, a chest, chat - the
- * assist does nothing, like every other keybind.
+ * assist does nothing, like every other keybind. Only in clear sight
+ * (v4.6.1): a target with no clear line of sight is never tracked - a
+ * wall, a floor, any block in between hides it, and the closest target
+ * you can actually see is aimed at instead.
  *
  * The two additions on top of the original feature:
  *   - the player IGNORE LIST: /aimhelper add|remove <player-name> - players

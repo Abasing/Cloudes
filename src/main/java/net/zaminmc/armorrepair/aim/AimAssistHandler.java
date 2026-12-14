@@ -6,6 +6,7 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.Vec3;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent.ClientTickEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent.Phase;
@@ -21,6 +22,10 @@ import net.zaminmc.armorrepair.helper.FlowInputLock;
  * person; vanilla gates its own keybinds the same way. v4.4.6: the assist
  * also stands down while the repair flow's input lock holds the player - a
  * rotating camera and a moving-armor flow would fight for the mouse.
+ * v4.6.1: the targeting requires a clear line of sight - the vanilla client
+ * ray trace from the player's eyes to the target's; any block in between
+ * (a wall, a floor) hides the target, so the assist never tracks anyone
+ * through walls.
  */
 public class AimAssistHandler {
    private final Minecraft mc = Minecraft.getMinecraft();
@@ -62,7 +67,8 @@ public class AimAssistHandler {
                && !(living instanceof EntityPlayer
                   && AimHelper.config.isIgnored(((EntityPlayer)living).getName()))) {
                double distance = this.mc.thePlayer.getDistanceToEntity(entity);
-               if (!(distance > AimHelper.config.maxDistance) && this.isInFOV(entity) && distance < closestDistance) {
+               if (!(distance > AimHelper.config.maxDistance) && this.isInFOV(entity)
+                     && distance < closestDistance && this.canSee(living)) {
                   closestDistance = distance;
                   this.target = entity;
                }
@@ -81,6 +87,15 @@ public class AimAssistHandler {
       double yawDiff = Math.abs(MathHelper.wrapAngleTo180_float(this.mc.thePlayer.rotationYaw - (float)yaw));
       double pitchDiff = Math.abs(MathHelper.wrapAngleTo180_float(this.mc.thePlayer.rotationPitch - (float)pitch));
       return yawDiff <= AimHelper.config.fov / 2.0F && pitchDiff <= AimHelper.config.fov / 2.0F;
+   }
+
+   private boolean canSee(EntityLivingBase living) {
+      Vec3 eyes = new Vec3(this.mc.thePlayer.posX,
+            this.mc.thePlayer.posY + this.mc.thePlayer.getEyeHeight(),
+            this.mc.thePlayer.posZ);
+      Vec3 aimPoint = new Vec3(living.posX,
+            living.posY + living.getEyeHeight(), living.posZ);
+      return this.mc.theWorld.rayTraceBlocks(eyes, aimPoint) == null;
    }
 
    private void aimAtTarget() {

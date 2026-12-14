@@ -47,8 +47,9 @@ The jar also carries three extras, so one mod does everything:
 
 - **AimHelper** - the standalone aim-assist feature (toggle key **G**, GUI
   key **H**, `/aimhelper add|remove <player-name>` to never target a
-  player). Pauses itself while any menu is open. Every setting and the
-  ignore list are saved to the config.
+  player). Pauses itself while any menu is open and never tracks a target
+  through a wall. Every setting and the ignore list are saved to the
+  config.
 - **BowHelper** - the bow-boost helper (4.6.0): draw your bow manually
   once and the helper records the exact draw duration; while the
   activation key (default **Left Ctrl**, rebindable) stays held together
@@ -302,7 +303,10 @@ living target inside the FOV and range (mobs, players or both) is aimed at
 with the configured strength while you attack (or always, with
 `requireClick` off). It only runs in-game: while any screen is open -
 your inventory, a chest or any other container menu, chat - the assist
-does nothing, the same way vanilla gates its own keybinds.
+does nothing, the same way vanilla gates its own keybinds. And it only
+tracks what you can actually see (4.6.1): a target with no clear line of
+sight - a wall, a floor, any block in between - is never tracked, so the
+closest target in clear sight is aimed at instead.
 
 - **player ignore list**: `/aimhelper add <player-name>` - the assist will
   never target that player; `/aimhelper remove <player-name>` takes them
