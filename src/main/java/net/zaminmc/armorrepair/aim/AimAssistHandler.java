@@ -6,6 +6,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.Vec3;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -40,6 +42,14 @@ public class AimAssistHandler {
    public void onClientTick(ClientTickEvent event) {
       if (event.phase == Phase.END) {
          if (this.mc.theWorld != null && this.mc.thePlayer != null) {
+            // v4.6.3: one chat line when the load migrated a pre-4.6.2
+            // config to the new targeting (both-off -> players-only)
+            if (AimAssistConfig.consumeTargetingNotice()) {
+               this.mc.thePlayer.addChatMessage(new ChatComponentText(
+                     EnumChatFormatting.AQUA + "[AR] " + EnumChatFormatting.WHITE
+                     + "AimHelper targeting updated: players only now - villagers"
+                     + " and NPCs are never targeted. Press H to adjust."));
+            }
             if (AimHelper.aimAssistEnabled) {
                if (this.mc.currentScreen != null) {
                   return;

@@ -18,6 +18,15 @@ All notable changes to ArmorRepair are documented here. The format follows
   resetting. When a restore happens, one chat line says so. The profile
   file gets the same treatment.
 
+### Fixed
+
+- a config saved by 4.6.1 or older is migrated to the new aim targeting on
+  load: the both-off toggle combo (which used to target every living thing
+  - the villager bug) maps to players-only, every other combination keeps
+  its saved meaning. A `targetingVersion` stamp in the file keeps the
+  migration from running twice, and the one affected change is announced in
+  chat once.
+
 ## [4.6.2]
 
 ### Fixed

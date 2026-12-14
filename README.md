@@ -312,7 +312,10 @@ mobs (4.6.2): villagers, animals and the player-shaped server NPCs -
 lobby dummies, shopkeepers - are never targeted, no matter how the
 toggles are set. The players and mobs toggles include their type
 (players on targets players, mobs on targets hostile mobs, both off
-targets nothing), and players-only is the default.
+targets nothing), and players-only is the default. A config saved by
+4.6.1 or older is migrated once on load - both toggles off (which used
+to target everything living) becomes players-only, everything else
+keeps its saved meaning - and the one changed case is announced in chat.
 
 - **player ignore list**: `/aimhelper add <player-name>` - the assist will
   never target that player; `/aimhelper remove <player-name>` takes them
@@ -500,7 +503,9 @@ compatibility.)
 
 **Your settings survive updates and crashes.** The config keys have kept
 their names across versions, so installing a new jar over an old one keeps
-every setting and the AimHelper ignore list. And the config is crash-safe
+every setting and the AimHelper ignore list (a config from before 4.6.2
+is migrated to the new targeting once on load - see the AimHelper
+section). And the config is crash-safe
 since 4.6.3: every save also updates an `armorrepair.cfg.bak` next to it,
 and a config left empty, truncated or garbled by a power cut or hard
 shutdown is restored from that backup before it is ever loaded - one chat

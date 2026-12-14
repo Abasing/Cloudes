@@ -13,7 +13,11 @@ import net.minecraftforge.common.config.Configuration;
  * plain include switches (players on targets players, mobs on targets
  * hostile mobs, both off targets nothing) and players-only is the default -
  * villagers, animals and server NPCs are never targeted in any
- * combination.
+ * combination. v4.6.3: a config saved by 4.6.1 or older is migrated once on
+ * load - the both-off combo (which used to target everything living) maps
+ * to players-only, every other toggle combination keeps its saved meaning,
+ * and a targetingVersion stamp in the file keeps the migration from ever
+ * running twice.
  */
 public class AimAssistConfig {
    public float strength = 0.5F;
@@ -30,6 +34,20 @@ public class AimAssistConfig {
 
    /** v4.4.0: player names the assist never targets (case-insensitive). */
    public final List<String> ignoredPlayers = new ArrayList<String>();
+
+   /**
+    * v4.6.3: set when a pre-4.6.2 config was migrated to the new toggle
+    * semantics (both-off used to target everything living - the villager
+    * bug - and maps to players-only now); consumed for one chat line.
+    */
+   private static boolean targetingNoticePending = false;
+
+   /** True once when the migration changed the toggles; false afterwards. */
+   public static boolean consumeTargetingNotice() {
+      if (!targetingNoticePending) return false;
+      targetingNoticePending = false;
+      return true;
+   }
 
    /** True when the given player name is on the ignore list. */
    public boolean isIgnored(String playerName) {
@@ -70,6 +88,26 @@ public class AimAssistConfig {
               "Target hostile mobs.");
       onlyPlayers = c.getBoolean("onlyPlayers", "aimhelper", onlyPlayers,
               "Target players (villagers, animals and server NPCs are never targeted).");
+      // v4.6.3: one-time migration of the pre-4.6.2 toggle semantics. The
+      // toggles used to be "only" filters (both off = target EVERYTHING
+      // living, which is how villagers and animals got aimed at) and are
+      // plain include switches now. Only the both-off combo has no direct
+      // translation - it was the villager bug, so it maps to players-only,
+      // the new default. Everything else keeps its saved meaning: players
+      // on still targets players (NPCs are filtered out separately since
+      // 4.6.2), mobs on still targets hostile mobs.
+      int targeting = c.getInt("targetingVersion", "aimhelper", 1, 1, 2,
+              "1 = pre-4.6.2 toggle semantics (migrated on load), 2 = the\n"
+              + "current players/mobs include switches.");
+      if (targeting < 2) {
+         if (!onlyPlayers && !onlyMobs) {
+            onlyPlayers = true;
+            targetingNoticePending = true;
+         }
+         c.get("aimhelper", "targetingVersion", 2,
+                 "1 = pre-4.6.2 toggle semantics (migrated on load), 2 = the\n"
+                 + "current players/mobs include switches.").set(2);
+      }
       smoothAim = c.getBoolean("smoothAim", "aimhelper", smoothAim,
               "Scale the aim correction down for a smooth turn.");
       smoothFactor = c.getFloat("smoothFactor", "aimhelper", smoothFactor, 0.05F, 1.0F,
@@ -105,6 +143,9 @@ public class AimAssistConfig {
       c.get("aimhelper", "silent", silent).set(silent);
       c.get("aimhelper", "verticalStrength", verticalStrength).set(verticalStrength);
       c.get("aimhelper", "horizontalStrength", horizontalStrength).set(horizontalStrength);
+      c.get("aimhelper", "targetingVersion", 2,
+              "1 = pre-4.6.2 toggle semantics (migrated on load), 2 = the\n"
+              + "current players/mobs include switches.").set(2);
       c.get("aimhelper", "ignoredPlayers", new String[0],
               "Players the assist never targets (/aimhelper add|remove <name>).")
               .set(ignoredPlayers.toArray(new String[ignoredPlayers.size()]));
