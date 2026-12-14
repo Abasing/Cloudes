@@ -113,6 +113,8 @@ public final class HeadlessTest {
         scenarioPacketFullHotbarRefusal();
         scenarioPacketOccupiedSlotStagesFree();
         scenarioPacketRestoreFailure();
+        scenarioPacketWatchGone();
+        scenarioPacketPausedFlow();
         scenarioBrainExeTruthCheck();
         scenarioPacketBottleDrop();
         scenarioExeBottleDrop();
@@ -138,6 +140,7 @@ public final class HeadlessTest {
         scenarioProfileOffKeepsLearning();
         scenarioProfilePersistence();
         scenarioRecoverySweep();
+        scenarioRecoveryForeignOccupant();
         scenarioInventoryClosedGuarantee();
         scenarioConfigBackup();
 
@@ -393,6 +396,46 @@ public final class HeadlessTest {
                 sim.swapClicks.size() == clicksSettled);
         check("recovery: the held slot ended at the pre-flow item",
                 sim.currentItem == 0);
+    }
+
+    /**
+     * v4.6.4: the recovery sweep never clicks into an occupied armor slot.
+     * The stranded piece is enqueued, a FOREIGN stack lands in its armor
+     * slot (the player put one on during the fight) - the sweep refuses to
+     * displace it (the inviolable rule) and just waits; the moment the slot
+     * is free again the same verified swap re-equips the piece.
+     */
+    private static void scenarioRecoveryForeignOccupant() {
+        System.out.println("\n--- v4.6.4 recovery: a foreign occupant blocks, never displaces ---");
+        PacketSim sim = new PacketSim();
+        RepairBrain brain = brainProfiled(160, "(?i)(has been repaired)", 8, 100,
+                false, null);
+        brain.requestManualRepair(sim.snapshot(), sim, false);
+        runPacketTicks(brain, sim, 60);          // swap + hold + enter WATCH
+        sim.hotbar[8] = new RepairBrain.ItemView(SimGame.HELMET, 1, 0, 300);
+        sim.rejectAfter = 1;                     // every wear-back click is dropped
+        runPacketTicks(brain, sim, 300);         // restore fails, piece stranded + enqueued
+        check("recovery occupant: the piece ended STRANDED (restore refused)",
+                !brain.isBusy() && sim.hotbar[8] != null
+                        && sim.hotbar[8].id == SimGame.HELMET
+                        && sim.armor[3].id == -1);
+        int clicksStranded = sim.swapClicks.size();
+        // a foreign stack lands in the armor slot - the sweep must NOT click
+        sim.armor[3] = new RepairBrain.ItemView(777, 1, 0, 0);
+        sim.rejectAfter = -1;                    // the server accepts clicks again
+        runIdleTicks(brain, sim, 80);
+        check("recovery occupant: a FOREIGN stack in the armor slot blocks the sweep",
+                sim.swapClicks.size() == clicksStranded
+                        && sim.armor[3] != null && sim.armor[3].id == 777
+                        && sim.hotbar[8] != null && sim.hotbar[8].id == SimGame.HELMET);
+        // the occupant leaves on its own - the sweep proceeds
+        sim.armor[3] = new RepairBrain.ItemView(-1, 0, 0, 0);
+        runIdleTicks(brain, sim, 120);
+        check("recovery occupant: the sweep re-equipped once the slot was free",
+                sim.armor[3] != null && sim.armor[3].id == SimGame.HELMET
+                        && sim.armor[3].damage == 0);
+        check("recovery occupant: the staging slot is empty again",
+                sim.hotbar[8].id == -1);
     }
 
     /**
@@ -2100,6 +2143,92 @@ public final class HeadlessTest {
     }
 
     /**
+     * v4.6.4: the "gone" watch outcome - the piece leaves the staging slot
+     * during the watch without coming back onto the body (the player moved
+     * it themselves). The flow gives up WITHOUT touching anything: no
+     * restore click, one warn chat line, the held slot stays where the
+     * watch left it (the same discipline as the exe flow's WARN note).
+     */
+    private static void scenarioPacketWatchGone() {
+        System.out.println("\n--- v4.6.4 watch: the piece leaves on its own ---");
+        PacketSim sim = new PacketSim();
+        RepairBrain brain = brainProfiled(160, "(?i)(has been repaired)", 8, 100,
+                false, null);
+        brain.requestManualRepair(sim.snapshot(), sim, false);
+        runPacketTicks(brain, sim, 60);          // swap + hold + enter WATCH
+        check("watch gone: the piece is staged and held",
+                sim.hotbar[8] != null && sim.hotbar[8].id == SimGame.HELMET
+                        && sim.currentItem == 8);
+        // the player moves it out of the staging slot themselves mid-watch
+        sim.hotbar[8] = new RepairBrain.ItemView(-1, 0, 0, 0);
+        runPacketTicks(brain, sim, 40);
+        check("watch gone: the brain returned to IDLE", !brain.isBusy());
+        check("watch gone: NO restore click was ever sent (swap count stays 1)",
+                sim.swapClicks.size() == 1);
+        check("watch gone: the warn line names the slot the piece left",
+                sim.chatKinds.contains("warn") && sim.chatMessages.toString()
+                        .contains("left hotbar slot 9"));
+        check("watch gone: the held slot stays where the watch left it"
+                        + " (nothing to restore - the piece is the player's now)",
+                sim.currentItem == 8);
+        check("watch gone: nothing was ever sent", sim.sentChats.isEmpty());
+    }
+
+    /**
+     * v4.6.4: the PAUSED machinery - a foreign container (chest) open
+     * mid-flow suspends the brain without a single click while it is up,
+     * resumes exactly where it was when it closes, and a container that
+     * stays open past the 60 s bound ends the flow through the emergency
+     * abort with the piece handed to the recovery sweep.
+     */
+    private static void scenarioPacketPausedFlow() {
+        System.out.println("\n--- v4.6.4 paused: a chest open mid-flow ---");
+        // (a) pause at restore time, resume, complete
+        PacketSim sim = new PacketSim();
+        RepairBrain brain = brainProfiled(160, "(?i)(has been repaired)", 8, 100,
+                false, null);
+        brain.requestManualRepair(sim.snapshot(), sim, false);
+        runPacketTicks(brain, sim, 60);          // swap + hold + enter WATCH
+        sim.hotbar[8] = new RepairBrain.ItemView(SimGame.HELMET, 1, 0, 300);
+        int clicksBeforePause = sim.swapClicks.size();
+        sim.chestOpen = true;                    // the player opens a chest at restore time
+        runPacketTicks(brain, sim, 100);         // paused - no clicks
+        check("paused: a chest open mid-flow suspends the brain (no restore click)",
+                brain.isBusy() && brain.stateName().startsWith("PAUSED")
+                        && sim.swapClicks.size() == clicksBeforePause);
+        sim.chestOpen = false;                   // the chest closes
+        runPacketTicks(brain, sim, 200);
+        check("paused: the flow resumed and completed after the close",
+                !brain.isBusy()
+                        && sim.armor[3] != null && sim.armor[3].id == SimGame.HELMET
+                        && sim.armor[3].damage == 0);
+        check("paused: the resumption used the SAME swap (unequip + restore only)",
+                sim.swapClicks.size() == clicksBeforePause + 1);
+        check("paused: the held slot was handed back", sim.currentItem == 0);
+
+        // (b) the container stays open past the 60 s bound
+        PacketSim sim2 = new PacketSim();
+        RepairBrain brain2 = brainProfiled(160, "(?i)(has been repaired)", 8, 100,
+                false, null);
+        brain2.requestManualRepair(sim2.snapshot(), sim2, false);
+        runPacketTicks(brain2, sim2, 60);
+        sim2.hotbar[8] = new RepairBrain.ItemView(SimGame.HELMET, 1, 0, 300);
+        sim2.chestOpen = true;
+        runPacketTicks(brain2, sim2, 1300);      // past the 1200-tick bound
+        check("paused: the stuck container ends the flow (emergency abort)",
+                !brain2.isBusy());
+        check("paused: the piece stayed in the staging slot (the armor slot untouched)",
+                sim2.hotbar[8] != null && sim2.hotbar[8].id == SimGame.HELMET
+                        && sim2.armor[3].id == -1);
+        int clicksStuck = sim2.swapClicks.size();
+        sim2.chestOpen = false;
+        runIdleTicks(brain2, sim2, 120);
+        check("paused: the recovery sweep picked the piece up afterwards",
+                sim2.armor[3] != null && sim2.armor[3].id == SimGame.HELMET
+                        && sim2.swapClicks.size() > clicksStuck);
+    }
+
+    /**
      * v4.3.1 THE EXE-SIDE TRUTH CHECK: the flow reports worn=true, but the
      * brain verifies against the FRESH synced snapshot before echoing any
      * "back on your body" line. A wear-back that did not land (the piece
@@ -3105,6 +3234,11 @@ public final class HeadlessTest {
         boolean flowOwnedScreen;
         /** v4.5.0: how often the terminal paths called ensureInventoryClosed. */
         int ensureClosedCalls;
+        /**
+         * v4.6.4: a foreign container (chest) is open - canClick goes false
+         * and the brain takes its PAUSED path. Used by the pause scenarios.
+         */
+        boolean chestOpen;
         final List<int[]> swapClicks = new ArrayList<int[]>();
         final List<String> sentChats = new ArrayList<String>();
         final List<String> chatKinds = new ArrayList<String>();
@@ -3121,7 +3255,7 @@ public final class HeadlessTest {
         RepairBrain.Snapshot snapshot() {
             boolean[] keyUsable = new boolean[9];
             for (int i = 0; i < 9; i++) keyUsable[i] = true;
-            return new RepairBrain.Snapshot(true, true, invOpen, currentItem,
+            return new RepairBrain.Snapshot(true, !chestOpen, invOpen, currentItem,
                     hotbar, main, armor, new String[0],
                     !invOpen, false, keyUsable, 1, bottleSlot, ticksSinceCombat,
                     macroPressed);

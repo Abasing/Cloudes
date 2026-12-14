@@ -88,6 +88,14 @@ import org.apache.logging.log4j.Logger;
  * draw). Both build on the helper protocol's new MBTN mouse-button command
  * (helper build 4.3.0, rebuilt and shipped in the jar).
  *
+ * v4.6.4 hardening: the bottle drop re-verifies the clear screen at PRESS
+ *   time (a Q pressed into the player's own screen would drop their hovered
+ *   item - the same press-time invariant class as the 2026-12 audit), every
+ *   config load runs the crash recovery (a /armorrepair reload of a damaged
+ *   file used to reset everything AND poison the .bak backup with the
+ *   defaults), a restarted helper exe survives the old pump's EOF, and the
+ *   aim GUI clamps its Apply values to the ranges the config enforces.
+ *
  * v3.0.0 INPUT ARCHITECTURE (Abaser-style, at the server owner's request):
  * by default (inputMode=exe) the swaps and the cursor are performed by the
  * mod's small external helper exe (assets/armorrepair/native/
@@ -107,7 +115,7 @@ import org.apache.logging.log4j.Logger;
 public class ArmorRepair {
     public static final String MODID = "armorrepair";
     public static final String NAME = "ArmorRepair";
-    public static final String VERSION = "4.6.3";
+    public static final String VERSION = "4.6.4";
 
     public static final Logger LOGGER = LogManager.getLogger(NAME);
 

@@ -28,7 +28,7 @@ net.zaminmc.armorrepair
      ├─ HelperLink         the seam: every exe command the flow issues
      ├─ BridgeLink         HelperLink onto the HelperBridge process protocol
      ├─ HelperBridge       owns the exe process: unpack, spawn, line protocol, heartbeat
-     ├─ GuardedScreens     GuardedInventory / GuardedChat - the flow's own screens
+     ├─ GuardedScreens     GuardedInventory (exe) / LockedInventory (packet) - the flow's own screens
      ├─ InputGuard         the announcement gate that separates flow input from player input
      └─ WinKeys            LWJGL keycode <-> Windows VK mapping (both directions)
 headless/                        (NOT in the jar - the end-to-end test rig)
@@ -36,8 +36,9 @@ headless/                        (NOT in the jar - the end-to-end test rig)
  │                         PeekMessage/TranslateMessage pump, WindowsKeyboard
  │                         retained-event merge + per-VK dedup
  ├─ SimGame                faithful vanilla-1.8.9-mechanics simulator (implements GamePort)
+ │                         (v4.6.4: includes the drop-key-in-inventory branch)
  ├─ SimLink                the fake exe (implements HelperLink) + fault injection
- ├─ HeadlessTest           50+ scenarios / 567 checks driving the REAL NativeFlow
+ ├─ HeadlessTest           50+ scenarios / 611 checks driving the REAL NativeFlow
  │                         and the REAL BowHelper engine
  └─ run.sh                 compile + run (also runs in CI on every push)
 native/
@@ -73,9 +74,12 @@ lines, screen flags) and issues player-like actions through the `Output`
 interface. This is what makes it testable headless against a real dedicated
 server (the test rig feeds it protocol-level snapshots).
 
-States: `IDLE -> MOVE -> VERIFY_MOVE -> COMMAND -> WAIT_REPLY ->
-VERIFY_REPAIR -> RESTORE -> IDLE`, plus `PAUSED` (foreign container open)
-and `NATIVE` (an exe flow is running; the brain only guards a 60 s cap).
+States: `IDLE -> MOVE -> VERIFY_MOVE -> RESTORE -> IDLE`, plus `PAUSED`
+(a foreign container is open - the flow waits, up to 60 s), `NATIVE`
+(an exe flow is running; the brain only guards a 120 s cap), `WATCH` (the
+piece is held, the synced durability is polled), `SEND` (semi/full: the
+repair command goes out, twice), `BOTTLE`/`DROP` (the empty-bottle op,
+packet and exe) and `RECOVERY` (the sweep re-equipping a stranded piece).
 
 ### v4 manual triggering
 
@@ -88,9 +92,11 @@ single entry point (keybind and `/armorrepair repair` both arrive here):
    except `busy`/`cooldown` which stay silent (spam protection);
 2. pick the piece: lowest remaining durability in percent, ties by largest
    absolute damage, 100% pieces never selected;
-3. pick the staging slot: the first EMPTY hotbar slot whose keybind is a
-   keyboard key (the helper presses that digit; mouse-bound slots are
-   skipped with a reason);
+3. pick the staging slot: the CONFIGURED repair slot while it is EMPTY;
+when it holds an item, the last FREE hotbar slot (scanning from slot 9
+down) stages instead and the occupant never moves - in exe mode a slot
+whose keybind is a keyboard key the helper can press (mouse-bound slots
+are skipped; with no free slot at all the request is refused up front);
 4. hand the flow to `startNativeFlow(...)` (exe mode) or run the packet
    state machine.
 
@@ -145,7 +151,8 @@ jar AND exactly the code the headless test verifies. Phases:
   inventory swap (below) carries the restore from the same clean state.
 - **D (fallback) - inventory restore**: the same verified swap, reversed;
   one re-press retry if the digit goes missing.
-- **E - finish**: select the splash healing potion (or the original slot).
+- **E - finish**: the previously held slot is selected again; the outcome
+  line is derived from the synced view, never from what was attempted.
 
 Every exit path funnels through `cleanupQuietly()`: guard down, cursor
 restored (`MREST`), and any screen the flow has open closed through the

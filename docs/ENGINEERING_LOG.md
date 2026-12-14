@@ -683,3 +683,88 @@ fault surfaces (swallowMacroPress, eatMacroKeyEvents, refuseDirectSend,
 macroSendOverride, macroKeyMouseBound): exactly one fallback C01 on a
 dead press, zero packets with the fallback refused, the foreign command
 aborts without a pile-on, the mouse-bound key repairs.
+
+## v4.6.4 - the final engineering pass (2026-12-15)
+
+A full-tree audit at `develop` @ `ee520d3` (every production Java class,
+the native helper, both test suites, all docs, both workflows), followed
+by fixes for everything substantiated. The baseline before any change:
+build PASS, 583/583 headless checks, protocol test PASS, the committed
+exe md5-identical to the jar-bundled one.
+
+### Confirmed defects, fixed
+
+1. **BottleDropFlow pressed into open screens** - the 2026-12 audit's
+   defect class ("the invariant was checked at planning time, not at press
+   time") applied to the bottle op: ONE clear screen was verified at op
+   start, but the presses run seconds later (the held-slot round trip, up
+   to 64 taps, the final restore). A Q pressed while the player has their
+   own inventory open lands in THAT screen - vanilla GuiContainer.keyTyped
+   drops the hovered item. Reproduced deterministically in the simulator
+   (the new drop-key-in-inventory branch models the vanilla behavior):
+   without the fix the regression drops the player's SWORD from their GUI
+   while the op fails on a count timeout. Fix: `requireScreenClear` before
+   every press (select, drop, chord), and the held-slot restore became a
+   guarded best-effort that waits briefly, then skips - never presses into
+   a GUI. The mouse-bound-slot refusal gained its own pin.
+2. **/armorrepair reload bypassed the crash-safe config storage** - load()
+   was the only other parse path, and a file damaged after launch went
+   straight into Forge's parser: renamed `.errored`, every key defaulted -
+   and the save() that follows pushes the defaults into the `.bak` too
+   (refresh validates the just-written default-shaped file), taking the
+   last known-good content with it. Fix: the recover runs on EVERY load,
+   before the parse; init()'s copy of the block is gone (init calls load).
+   Unverifiable headless (needs Forge's Configuration class) - verified by
+   code path and covered at the ConfigBackup level by scenarioConfigBackup.
+3. **HelperBridge restart races** - the old ResponsePump cleared `alive` on
+   EOF, so after a restart the OLD pump's EOF could flunk the healthy
+   successor (spurious "helper restart throttled" -> packet fallback). Each
+   pump is now bound to exactly the process it drains and only clears
+   alive for its own process; a heartbeat the restart path's stop() killed
+   is re-created (a non-null dead reference used to skip the resurrection);
+   process/stdin/version publish volatile. Needs real Windows process
+   spawning to exercise live - inspection-verified here, build-verified,
+   and documented as such.
+4. **AimAssistGui accepted anything its fields parsed** (strength 5.0,
+   FOV 500) while its own labels promised ranges; Apply now clamps to the
+   bounds the config load enforces, and the three mismatched labels
+   (distance, smooth factor, FOV) match them. The BowHelper keybind gained
+   its lang entry (it showed the raw key.armorrepair.bowhelper in the
+   controls screen).
+
+### Analyzed and left as is (working code, not cosmetic rewrites)
+
+- reloadConfig's runtime-enabled carryover (the diverged-toggle case
+  preserves the runtime value, a non-diverged one adopts the new config) -
+  traced correct for every case.
+- The recovery queue surviving a world change is the FEATURE (the stranded
+  piece follows the player; 1.8.9 keeps inventories across worlds/servers).
+- Packet mode's chat-open clickability and guardInput=false pass-throughs
+  are documented legacy behavior.
+- Per-tick allocations (40 ItemViews/snapshot, ~800 objects/s): no
+  evidence of a real cost; nothing changed without evidence.
+
+### Coverage growth (583 -> 611 checks)
+
+Press-time screen guard (+ sim drop-key-in-inventory branch), mouse-bound
+bottle slot, recovery sweep blocked by a foreign occupant (never displaces,
+waits, proceeds when free), the watch's "gone" outcome, and the full
+PAUSED machinery (foreign container mid-flow, resume, the 60 s emergency
+abort handing the piece to the recovery sweep).
+
+### Documentation reconciled
+
+README (567/378 -> 611 checks, ~72 KB -> ~75 KB, reload recovery note),
+ARCHITECTURE (the real state list - COMMAND/WAIT_REPLY/VERIFY_REPAIR were
+long gone; the staging-slot rule; phase E; GuardedScreens line),
+LIVE_TEST (611, latest-release link instead of the stale 4.1.0-7 jar,
+helper 4.3.0). AUDIT_2026-12.md stays as the dated historical record.
+
+### Still unverified on real hardware (unchanged from the audit)
+
+Actual Windows message delivery (PostMessageW/SendInput) - the v4.1.1
+transient-readback shape and the pump identity fix both need a live
+Windows session; mixed-DPI multi-monitor; a per-monitor-DPI-aware JVM;
+negative virtual-desktop origins; GUI scales beyond the live reporter's.
+The runbook is docs/LIVE_TEST.md; a green headless suite is NOT live
+proof.

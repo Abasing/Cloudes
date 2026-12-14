@@ -68,7 +68,7 @@ The jar also carries three extras, so one mod does everything:
 
 The external helper exe performs every game-visible action at the OS level
 (real E key, real cursor moves, real digit keys, real mouse buttons); a
-headless end-to-end test (567 checks) runs the real flow engine and the
+headless end-to-end test (611 checks) runs the real flow engine and the
 real bow-helper engine against a two-layer simulator of the OS/LWJGL input
 layer and the vanilla mechanics on every push.
 The [CHANGELOG](CHANGELOG.md) has the full history.
@@ -509,7 +509,9 @@ section). And the config is crash-safe
 since 4.6.3: every save also updates an `armorrepair.cfg.bak` next to it,
 and a config left empty, truncated or garbled by a power cut or hard
 shutdown is restored from that backup before it is ever loaded - one chat
-line tells you when that happened. The profile file
+line tells you when that happened. Since 4.6.4 the same recovery runs on
+every load, so a bad hand edit followed by `/armorrepair reload` can no
+longer reset everything either. The profile file
 (`armorrepair-profile.cfg`) is protected the same way. (Older
 `armorrepair.cfg_<date>.errored` files in your config folder, if you ever
 see one, are configs Forge set aside as unreadable in a past crash - with
@@ -520,7 +522,7 @@ see one, are configs Forge set aside as unreadable in a past crash - with
 - **Windows** for exe mode (the helper is a native x64 binary). On other
   systems - or when the helper cannot start - the mod falls back to packet
   mode for that flow (a console-log note since 4.3.1, no chat noise).
-- Antivirus note: the helper is an unsigned ~72 KB binary that moves the
+- Antivirus note: the helper is an unsigned ~75 KB binary that moves the
   cursor and posts window input; some AVs may flag it. Whitelist
   `<gameDir>/config/armorrepair/ArmorRepairHelper.exe` (or the mod jar) if
   it gets quarantined - `/armorrepair status` shows whether it is running,
@@ -545,7 +547,7 @@ Rebuild it from `native/ArmorRepairHelper.c` when the protocol changes:
 x86_64-w64-mingw32-clang -O2 -Wall -Wextra -static \
     -o ArmorRepairHelper.exe native/ArmorRepairHelper.c -luser32
 bash native/protocol_test.sh        # protocol regression test (mock build)
-bash headless/run.sh                # headless END-TO-END test (378 checks:
+bash headless/run.sh                # headless END-TO-END test (611 checks:
                                     #   the real flow engine vs the simulator)
 ```
 

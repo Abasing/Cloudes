@@ -3,6 +3,44 @@
 All notable changes to ArmorRepair are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) with a version per release.
 
+## [4.6.4]
+
+### Fixed
+
+- **the bottle drop no longer presses into an open screen**: the op verified
+  one clear screen at its start, but its presses run seconds later - and a Q
+  pressed while the player has their own inventory open lands in that screen,
+  where vanilla drops the hovered item. Every press (select, drop, the
+  held-slot restore) now re-verifies the clear screen at press time; a screen
+  that stays open aborts the op with nothing pressed into it, and the final
+  restore is skipped rather than pressed into a GUI.
+- **/armorrepair reload no longer bypasses the crash-safe config storage**:
+  a config damaged after launch (a bad hand edit, a disk error) used to hit
+  Forge's parser through the reload path - renamed `.errored`, every key reset
+  to the defaults, and the save that followed pushed those defaults into the
+  `.bak` backup too, taking the last known-good content with it. The backup
+  restore now runs on every load, before the parse.
+- **a restarted helper exe stays alive**: the old response pump's EOF could
+  land after a restart already brought the successor up and flunk its
+  liveness - a spurious restart throttle and a packet fallback for a flow the
+  fresh helper could have run. Each pump is now bound to exactly the process
+  it drains, a heartbeat killed by the restart is re-created, and the shared
+  fields are published volatile.
+- **the aim GUI enforces the ranges it displays**: Apply accepted anything
+  the fields parsed (strength 5.0, FOV 500) while its own labels promised
+  ranges; values are now clamped to the bounds the config load enforces, and
+  the three mismatched labels match them.
+- the BowHelper keybind is named in the controls screen (it used to show the
+  raw `key.armorrepair.bowhelper`).
+
+### Changed
+
+- the headless suite grew to 611 checks: the press-time screen guard (with
+  the simulator modeling the vanilla drop-key-in-inventory branch), the
+  mouse-bound bottle slot refusal, the recovery sweep blocked by a foreign
+  occupant, the watch's "gone" outcome, and the full PAUSED machinery
+  (foreign container, resume, the 60 s emergency abort) are all pinned now.
+
 ## [4.6.3]
 
 ### Added

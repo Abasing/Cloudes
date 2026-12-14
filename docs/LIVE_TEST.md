@@ -1,6 +1,6 @@
 # Windows live validation - the `/armorrepair test` runbook
 
-The headless suite (212 checks, `headless/run.sh`) proves the flow logic
+The headless suite (611 checks, `headless/run.sh`) proves the flow logic
 against a 1:1 model of every layer - the OS message queue, the LWJGL
 `PeekMessage`/`TranslateMessage` pump, the WindowsKeyboard retained-event
 merge, the vanilla 1.8.9 routing (see
@@ -26,9 +26,8 @@ Budget: **~10 minutes** including setup.
 
 - A Windows 10/11 PC with a Minecraft **1.8.9 + Forge 11.15.1.2318-1.8.9**
   instance (Java 8 for the game).
-- The mod jar from the latest release -
-  <https://github.com/Abasing/armorrepair/releases/download/armorrepair-1.8.9-7/ArmorRepair-4.1.0-7.jar>
-  (sha256 `46a5dcdfd6eb77f459911b340b7564c7521fa3d094325316f1256201e23f12e4`) -
+- The mod jar from the
+  [latest release](https://github.com/Abasing/armorrepair/releases) -
   dropped into the instance's `mods\` folder. The helper exe is bundled in
   the jar and unpacks itself on first launch into
   `config\armorrepair\ArmorRepairHelper.exe`.
@@ -44,7 +43,7 @@ Budget: **~10 minutes** including setup.
 ## 2. Pre-flight (in game, one minute)
 
 1. `/armorrepair status` - you want to see
-   `input mode: exe - helper 4.0.0 running` and `debug: off`.
+   `input mode: exe - helper 4.3.0 running` and `debug: off`.
    - If it says the helper is NOT running: check whether your antivirus
      quarantined the unsigned
      `config\armorrepair\ArmorRepairHelper.exe` (Windows Defender
