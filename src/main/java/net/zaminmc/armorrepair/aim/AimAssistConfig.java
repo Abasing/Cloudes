@@ -9,13 +9,17 @@ import net.minecraftforge.common.config.Configuration;
  * The AimHelper settings - the original standalone aim-assist config object,
  * unchanged field by field, now persisted to config/armorrepair.cfg
  * (category "aimhelper") and extended with the player ignore list
- * (v4.4.0): /aimhelper add|remove <player-name>.
+ * (v4.4.0): /aimhelper add|remove <player-name>. v4.6.2: the toggles are
+ * plain include switches (players on targets players, mobs on targets
+ * hostile mobs, both off targets nothing) and players-only is the default -
+ * villagers, animals and server NPCs are never targeted in any
+ * combination.
  */
 public class AimAssistConfig {
    public float strength = 0.5F;
    public float maxDistance = 4.0F;
-   public boolean onlyMobs = true;
-   public boolean onlyPlayers = false;
+   public boolean onlyMobs = false;
+   public boolean onlyPlayers = true;
    public boolean smoothAim = true;
    public float smoothFactor = 0.3F;
    public boolean requireClick = false;
@@ -63,9 +67,9 @@ public class AimAssistConfig {
       maxDistance = c.getFloat("maxDistance", "aimhelper", maxDistance, 1.0F, 64.0F,
               "Targets further away than this (blocks) are ignored.");
       onlyMobs = c.getBoolean("onlyMobs", "aimhelper", onlyMobs,
-              "Target mobs.");
+              "Target hostile mobs.");
       onlyPlayers = c.getBoolean("onlyPlayers", "aimhelper", onlyPlayers,
-              "Target players.");
+              "Target players (villagers, animals and server NPCs are never targeted).");
       smoothAim = c.getBoolean("smoothAim", "aimhelper", smoothAim,
               "Scale the aim correction down for a smooth turn.");
       smoothFactor = c.getFloat("smoothFactor", "aimhelper", smoothFactor, 0.05F, 1.0F,

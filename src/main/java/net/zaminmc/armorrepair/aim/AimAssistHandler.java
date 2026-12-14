@@ -1,6 +1,7 @@
 package net.zaminmc.armorrepair.aim;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.monster.EntityMob;
@@ -25,7 +26,11 @@ import net.zaminmc.armorrepair.helper.FlowInputLock;
  * v4.6.1: the targeting requires a clear line of sight - the vanilla client
  * ray trace from the player's eyes to the target's; any block in between
  * (a wall, a floor) hides the target, so the assist never tracks anyone
- * through walls.
+ * through walls. v4.6.2: only real players and hostile mobs are ever
+ * targeted - villagers, animals and the player-shaped server NPCs (lobby
+ * dummies, shopkeepers) that pass the old instanceof check are filtered
+ * out, and the mobs/players toggles now include their type instead of
+ * restricting it (both off used to target EVERYTHING living).
  */
 public class AimAssistHandler {
    private final Minecraft mc = Minecraft.getMinecraft();
@@ -61,10 +66,13 @@ public class AimAssistHandler {
       for (Entity entity : this.mc.theWorld.loadedEntityList) {
          if (entity != this.mc.thePlayer && entity instanceof EntityLivingBase) {
             EntityLivingBase living = (EntityLivingBase)entity;
+            boolean realPlayer = living instanceof EntityPlayer
+                  && !this.isNpc((EntityPlayer)living);
+            boolean hostileMob = living instanceof EntityMob;
             if (!living.isDead
-               && (!AimHelper.config.onlyMobs || living instanceof EntityMob)
-               && (!AimHelper.config.onlyPlayers || living instanceof EntityPlayer)
-               && !(living instanceof EntityPlayer
+               && ((AimHelper.config.onlyPlayers && realPlayer)
+                  || (AimHelper.config.onlyMobs && hostileMob))
+               && !(realPlayer
                   && AimHelper.config.isIgnored(((EntityPlayer)living).getName()))) {
                double distance = this.mc.thePlayer.getDistanceToEntity(entity);
                if (!(distance > AimHelper.config.maxDistance) && this.isInFOV(entity)
@@ -96,6 +104,23 @@ public class AimAssistHandler {
       Vec3 aimPoint = new Vec3(living.posX,
             living.posY + living.getEyeHeight(), living.posZ);
       return this.mc.theWorld.rayTraceBlocks(eyes, aimPoint) == null;
+   }
+
+   /**
+    * Server NPCs - lobby dummies, shopkeepers, Citizens player entities -
+    * are shaped exactly like players, so the player filter alone cannot
+    * tell them apart. The one reliable difference: a real player always
+    * has a tab-list entry, while an NPC spawned through packets never gets
+    * one (or is removed from it again once its skin is loaded). With no
+    * tab list to compare against, nothing is an NPC - the check must
+    * never cost a legitimate target.
+    */
+   private boolean isNpc(EntityPlayer player) {
+      NetHandlerPlayClient netHandler = this.mc.getNetHandler();
+      if (netHandler == null) return false;
+      if (netHandler.getPlayerInfoMap().isEmpty()) return false;
+      return netHandler.getPlayerInfo(player.getUniqueID()) == null
+            && netHandler.getPlayerInfo(player.getName()) == null;
    }
 
    private void aimAtTarget() {

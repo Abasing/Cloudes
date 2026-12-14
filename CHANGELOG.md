@@ -3,6 +3,23 @@
 All notable changes to ArmorRepair are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) with a version per release.
 
+## [4.6.2]
+
+### Fixed
+
+- **the AimHelper never targets villagers or NPCs anymore**: the mobs and
+  players toggles were "only" filters - with both off, every living thing
+  in range was a valid target, which is why the camera snapped onto
+  villagers and animals nobody asked for. They are now plain include
+  switches: players on targets players, mobs on targets hostile mobs,
+  both off targets nothing. The player-shaped server NPCs - lobby
+  dummies, shopkeepers - used to pass the player check untouched because
+  to the client they look exactly like a player; the assist now tells
+  them apart the one reliable way: a real player always has a tab-list
+  entry, an NPC does not. Players-only is the new default.
+- the in-game mod version was left at 4.6.0 by the 4.6.1 release and now
+  matches the jar version again.
+
 ## [4.6.1]
 
 ### Fixed

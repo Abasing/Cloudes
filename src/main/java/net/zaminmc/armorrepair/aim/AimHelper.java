@@ -17,14 +17,18 @@ import net.zaminmc.armorrepair.ArmorRepairConfig;
  * The AimHelper - the standalone aim-assist feature that ships inside
  * ArmorRepair (v4.4.0, one jar instead of two mods). The aim behaviour is
  * the original one: toggle key G, GUI key H, and while the assist is
- * enabled the closest living target inside the FOV and distance (mobs,
- * players or both) is aimed at with the configured strength - while the
+ * enabled the closest living target inside the FOV and distance (players
+ * and/or hostile mobs) is aimed at with the configured strength - while the
  * attack key is held, or always with requireClick off. Only in-game
  * (v4.4.1): while any screen is open - inventory, a chest, chat - the
  * assist does nothing, like every other keybind. Only in clear sight
  * (v4.6.1): a target with no clear line of sight is never tracked - a
  * wall, a floor, any block in between hides it, and the closest target
- * you can actually see is aimed at instead.
+ * you can actually see is aimed at instead. Only real players and
+ * hostile mobs (v4.6.2): villagers, animals and the player-shaped server
+ * NPCs (lobby dummies, shopkeepers) are never targeted - the players and
+ * mobs toggles include their type, both off targets nothing, and
+ * players-only is the default.
  *
  * The two additions on top of the original feature:
  *   - the player IGNORE LIST: /aimhelper add|remove <player-name> - players
