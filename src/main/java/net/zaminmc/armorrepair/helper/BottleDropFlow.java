@@ -28,6 +28,16 @@ import net.zaminmc.armorrepair.RepairBrain;
  * op with a clear screen). Every step verifies through the {@link GamePort};
  * the exe only ever posts keys - the vanilla client builds every packet.
  *
+ * v4.6.4 THE PRESS-TIME SCREEN GUARD: the clear screen is re-verified at
+ * PRESS time, not just at op start. The op can run for seconds (the
+ * held-slot round trip, up to MAX_TAPS presses, the final restore), and a
+ * Q pressed while the player has their own screen open would land in THAT
+ * screen - vanilla GuiContainer.keyTyped drops the hovered item, a hotbar
+ * digit swaps the hovered slot. Every press (select, drop, chord, restore)
+ * is therefore gated on a verified screen-free moment; a screen that stays
+ * open aborts the op cleanly with nothing pressed into it, and the final
+ * held-slot restore is skipped rather than pressed into a GUI.
+ *
  * Like {@link NativeFlow}, this class has NO Minecraft imports: everything
  * it needs to know comes through the port and everything it does goes
  * through the link - which is what lets the headless test run the REAL op
@@ -143,8 +153,10 @@ public final class BottleDropFlow implements Runnable {
         int dropped = 0;
         java.util.List<Integer> droppedSlots = new java.util.ArrayList<Integer>();
         for (final int slot : slots) {
-            // 1. select the slot (skipped when it is already held)
+            // 1. select the slot (skipped when it is already held) - never
+            //    into an open screen (a digit there swaps the hovered slot)
             if (port.heldSlot() != slot) {
+                requireScreenClear("the select key");
                 link.key(port.hotbarKeyVk(slot));
                 waitFor("bottle held", ACTION_WAIT_MS, new Condition() {
                     public boolean holds() {
@@ -169,14 +181,54 @@ public final class BottleDropFlow implements Runnable {
         }
 
         // 5. restore the previously held slot - once, at the very end
-        if (originalHeld >= 0 && port.heldSlot() != originalHeld) {
-            int vk = port.hotbarKeyVk(originalHeld);
-            if (vk >= 0) {
-                link.key(vk);
-            }
-        }
+        // (v4.6.4: best effort; never pressed into an open screen)
+        restoreHeldSlot();
         return new RepairBrain.NativeResult(true, null, "dropped " + dropped
                 + " empty bottle(s) from hotbar slot(s) " + slotNames(droppedSlots));
+    }
+
+    /**
+     * v4.6.4: the press-time screen guard. The op verified ONE clear screen
+     * at its start, but the presses run seconds later; this re-verifies the
+     * screen-free state right before a key goes out - the 2026-12 audit's
+     * "checked at planning time, not at press time" defect class, applied
+     * here before it could drop a hovered item in the player's own GUI.
+     */
+    private void requireScreenClear(String what) throws Abort {
+        if (port.screenKind() == GamePort.SCREEN_NONE) return;
+        throw new Abort("a screen is open (" + port.screenName() + ") - the "
+                + what + " would land in it; stopped with nothing pressed into it");
+    }
+
+    /**
+     * v4.6.4: best-effort held-slot restore - only ever pressed with no
+     * screen open. A screen the player just opened swallows the moment:
+     * wait briefly, then leave the held slot as it is (nothing is pressed
+     * into a GUI; the player presses their own slot key when they close it).
+     */
+    private void restoreHeldSlot() {
+        if (originalHeld < 0 || port.heldSlot() == originalHeld) return;
+        int vk = port.hotbarKeyVk(originalHeld);
+        if (vk < 0) return;
+        long deadline = System.currentTimeMillis() + 600;
+        while (port.screenKind() != GamePort.SCREEN_NONE) {
+            if (cancelled.get() || !port.playerActive()) return;
+            if (System.currentTimeMillis() > deadline) return;
+            sleepQuiet(10);
+        }
+        try {
+            if (link.isAlive()) link.key(vk);
+        } catch (HelperLink.Failure ignored) {
+            // best effort - the helper may already be gone
+        }
+    }
+
+    private static void sleepQuiet(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**
@@ -185,6 +237,7 @@ public final class BottleDropFlow implements Runnable {
      * that predates MCHORD answers false and the flow taps the drop key
      * once per item instead, so every helper version works. Whatever the
      * first press leaves behind is finished by verified taps.
+     * v4.6.4: every press goes through the press-time screen guard.
      *
      * @return the number of bottles that left the slot
      */
@@ -201,6 +254,7 @@ public final class BottleDropFlow implements Runnable {
                 throw new Abort("the bottle stack did not empty after " + MAX_TAPS
                         + " drop presses - stopping, the rest stays");
             }
+            requireScreenClear("the drop key");
             if (wholeStack && !chordTried) {
                 // v4.4.4: ONE real Ctrl+Q chord (helper 4.2.0+) empties the
                 // whole stack; a pre-MCHORD helper answers false and the
@@ -244,15 +298,9 @@ public final class BottleDropFlow implements Runnable {
 
     /** Best-effort restore of the player's held slot, then the failure. */
     private RepairBrain.NativeResult fail(String message) {
-        try {
-            if (originalHeld >= 0 && port.playerActive()
-                    && port.heldSlot() != originalHeld && link.isAlive()) {
-                int vk = port.hotbarKeyVk(originalHeld);
-                if (vk >= 0) link.key(vk);
-            }
-        } catch (Throwable ignored) {
-            // best effort - the helper may already be gone
-        }
+        // v4.6.4: the restore goes through the guarded restoreHeldSlot() -
+        // never pressed into an open screen
+        restoreHeldSlot();
         return new RepairBrain.NativeResult(false, message, null);
     }
 

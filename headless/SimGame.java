@@ -195,8 +195,14 @@ final class SimGame implements GamePort {
     int chatKey = 20;
     /** v4.2.0: the repair MACRO keybind (the handler's client-tick drain). */
     int macroKey = 15;
-    /** v4.3.0: the drop keybind (default Q = LWJGL 16, one item per press). */
+    /** Fault: the drop keybind (default Q = LWJGL 16, one item per press). */
     int dropKey = 16;
+    /**
+     * v4.6.4 fault knob: hotbar slots whose keybind is bound to a MOUSE
+     * button - hotbarKeyVk answers -1 for them, exactly like the live port
+     * for a mouse binding (the bottle op must refuse the whole op up front).
+     */
+    final boolean[] hotbarKeyMouseBound = new boolean[9];
 
     /** The command the simulated handler sends on a macro press (the
      *  handler reads cfg.command - the same string every test uses). */
@@ -457,6 +463,29 @@ final class SimGame implements GamePort {
                 swapMode2(hovered, digit);
             } else {
                 events.add("digit " + (digit + 1) + " over NO slot - vanilla no-op");
+            }
+            return;
+        }
+        // v4.6.4: vanilla GuiContainer.keyTyped's drop-key branch - Q over a
+        // hovered slot drops it (one item; the WHOLE stack with Ctrl, the
+        // isCtrlKeyDown the pump keeps in sync). This is the hazard the
+        // bottle op's press-time screen guard exists for: a Q the flow
+        // presses while the player has their inventory open lands HERE.
+        if (keycode == dropKey) {
+            int hovered = hoveredContainerSlot();
+            if (hovered >= 0 && slots[hovered] != null) {
+                Stack s = slots[hovered];
+                if (ctrlDown) {
+                    slots[hovered] = null;
+                    events.add("C07 DROP_ALL_ITEMS from GUI (slot " + hovered
+                            + ", whole stack of " + s.count + ")");
+                } else {
+                    slots[hovered] = s.count > 1
+                            ? new Stack(s.id, s.count - 1, s.damage, s.maxDamage)
+                            : null;
+                    events.add("C07 DROP_ITEM from GUI (slot " + hovered
+                            + ", one item)");
+                }
             }
         }
     }
@@ -868,6 +897,7 @@ final class SimGame implements GamePort {
 
     @Override
     public int hotbarKeyVk(int slot) {
+        if (slot >= 0 && slot < 9 && hotbarKeyMouseBound[slot]) return -1;
         return WinKeys.map(hotbarKeys[slot]);
     }
 
@@ -953,6 +983,7 @@ final class SimGame implements GamePort {
         crosshairHitsChest = false;
         blockRightClickEquip = false;
         for (int b = 0; b < mouseButtons.length; b++) mouseButtons[b] = false;
+        for (int b = 0; b < hotbarKeyMouseBound.length; b++) hotbarKeyMouseBound[b] = false;
         serverMode = ServerMode.REPAIR_HELD;
         serverDelayMs = 40;
         serverReceived.clear();

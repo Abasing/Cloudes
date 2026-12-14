@@ -117,6 +117,8 @@ public final class HeadlessTest {
         scenarioPacketBottleDrop();
         scenarioExeBottleDrop();
         scenarioExeWholeStackDrop();
+        scenarioExeBottleDropScreenRace();
+        scenarioBottleMouseBoundSlot();
         scenarioBrainBottleGating();
         scenarioPacketSemiDoubleSend();
         scenarioPacketSemiFirstSendRepairs();
@@ -2374,6 +2376,105 @@ public final class HeadlessTest {
                 game3.slots[41] != null && game3.slots[41].id == SimGame.BOTTLE
                         && game3.slots[41].count == 2);
         game3.shutdown();
+    }
+
+    /**
+     * v4.6.4 THE PRESS-TIME SCREEN GUARD (the 2026-12 audit's defect class
+     * "invariant checked at planning time, not at press time" applied to the
+     * bottle op): the op verified ONE clear screen at its start, but its
+     * presses run seconds later (the held-slot round trip, up to 64 taps, the
+     * final restore). A player who opens their own inventory mid-op would
+     * have the flow's next Q land in THAT screen - vanilla
+     * GuiContainer.keyTyped drops the hovered item (the sword in this test,
+     * cursor parked over its cell). The flow must re-verify the clear screen
+     * at PRESS time and abort cleanly: no C07 at all (in-game or from a
+     * GUI), the hovered stack untouched, nothing pressed while a screen is
+     * up - and the held-slot restore is skipped, never pressed into the GUI.
+     */
+    private static void scenarioExeBottleDropScreenRace() throws Exception {
+        SimGame game = new SimGame();
+        game.standardBody();
+        game.slots[41] = new SimGame.Stack(SimGame.BOTTLE, 3, 0, 0);  // hotbar slot 6
+        SimLink link = new SimLink(game);
+        // the player opens their inventory the moment the bottle is selected,
+        // with the cursor parked over the SWORD (container slot 36)
+        game.onHeldChange = () -> {
+            if (game.currentItem == 5 && game.screen == SimGame.SCREEN_NONE) {
+                game.screen = GamePort.SCREEN_INVENTORY;
+                int gx = game.guiLeft() + SimGame.SLOT_X[36] + 8;
+                int gy = game.guiTop() + SimGame.SLOT_Y[36] + 8;
+                game.cursorX = SimGame.WIN_X + gx * SimGame.WIN_W / SimGame.GUI_W;
+                game.cursorY = SimGame.WIN_Y + gy * SimGame.WIN_H / SimGame.GUI_H;
+            }
+        };
+        final RepairBrain.NativeResult[] cap = new RepairBrain.NativeResult[1];
+        BottleDropFlow flow = new BottleDropFlow(game, link, 5,
+                new RepairBrain.ItemView(SimGame.BOTTLE, 3, 0, 0), 0, true,
+                new BottleDropFlow.Listener() {
+                    public void onDropFinished(RepairBrain.NativeResult r) {
+                        cap[0] = r;
+                    }
+                });
+        flow.run();
+        RepairBrain.NativeResult r = cap[0];
+
+        check("drop screen race: the op FAILED cleanly", r != null && !r.success);
+        check("drop screen race: the abort names the open screen and the drop key",
+                r != null && r.failReason != null
+                        && r.failReason.contains("a screen is open")
+                        && r.failReason.contains("drop key"));
+        check("drop screen race: NO C07 was ever sent (in-game or into a GUI)",
+                countEvents(game, "C07") == 0);
+        check("drop screen race: the hovered sword was NOT dropped from the GUI",
+                game.slots[36] != null && game.slots[36].id == 99
+                        && game.slots[36].count == 1);
+        check("drop screen race: the bottle stack is untouched",
+                game.slots[41] != null && game.slots[41].id == SimGame.BOTTLE
+                        && game.slots[41].count == 3);
+        check("drop screen race: the held-slot restore was skipped, not pressed"
+                        + " into the GUI (the held slot stays on the bottle slot)",
+                game.currentItem == 5);
+        check("drop screen race: the player's screen is still theirs (never touched)",
+                game.screenKind() == GamePort.SCREEN_INVENTORY);
+        game.shutdown();
+    }
+
+    /**
+     * v4.6.4: a bottle slot whose keybind is bound to a MOUSE button cannot
+     * be selected by the helper - the op refuses the WHOLE run up front (the
+     * scan checks every bottle slot before anything is pressed), so a
+     * mouse-bound slot can never strand a half-cleared hotbar.
+     */
+    private static void scenarioBottleMouseBoundSlot() throws Exception {
+        SimGame game = new SimGame();
+        game.standardBody();
+        game.slots[41] = new SimGame.Stack(SimGame.BOTTLE, 3, 0, 0);  // hotbar slot 6
+        game.slots[42] = new SimGame.Stack(SimGame.BOTTLE, 2, 0, 0);  // hotbar slot 7
+        game.hotbarKeyMouseBound[5] = true;   // slot 6's key is a mouse button
+        SimLink link = new SimLink(game);
+        final RepairBrain.NativeResult[] cap = new RepairBrain.NativeResult[1];
+        BottleDropFlow flow = new BottleDropFlow(game, link, 5,
+                new RepairBrain.ItemView(SimGame.BOTTLE, 3, 0, 0), 0, true,
+                new BottleDropFlow.Listener() {
+                    public void onDropFinished(RepairBrain.NativeResult r) {
+                        cap[0] = r;
+                    }
+                });
+        flow.run();
+        RepairBrain.NativeResult r = cap[0];
+
+        check("mouse-bound slot: the op is refused up front",
+                r != null && !r.success
+                        && r.failReason != null && r.failReason.contains("mouse button"));
+        check("mouse-bound slot: NO key was ever pressed (nothing selected,"
+                        + " nothing dropped)",
+                link.sent.isEmpty() && countEvents(game, "C07") == 0);
+        check("mouse-bound slot: both bottle stacks are untouched",
+                game.slots[41] != null && game.slots[41].count == 3
+                        && game.slots[42] != null && game.slots[42].count == 2);
+        check("mouse-bound slot: the held slot never changed",
+                game.currentItem == 0);
+        game.shutdown();
     }
 
     /**
