@@ -81,9 +81,9 @@ public class AimAssistGui extends GuiScreen {
       String statusText = AimHelper.aimAssistEnabled ? EnumChatFormatting.GREEN + "ENABLED" : EnumChatFormatting.RED + "DISABLED";
       this.drawCenteredString(this.fontRendererObj, "Status: " + statusText, centerX, startY + 5, 16777215);
       this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Strength (0.0-1.0):", centerX - 100, startY + 25, 16777215);
-      this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Max Distance (1.0-10.0):", centerX - 100, startY + 55, 16777215);
-      this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Smooth Factor (0.1-1.0):", centerX - 100, startY + 85, 16777215);
-      this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "FOV (30-180):", centerX - 100, startY + 115, 16777215);
+      this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Max Distance (1.0-64.0):", centerX - 100, startY + 55, 16777215);
+      this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Smooth Factor (0.05-1.0):", centerX - 100, startY + 85, 16777215);
+      this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "FOV (10-360):", centerX - 100, startY + 115, 16777215);
       this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Vertical Strength (0.0-2.0):", centerX - 100, startY + 145, 16777215);
       this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Horizontal Strength (0.0-2.0):", centerX - 100, startY + 175, 16777215);
       this.drawString(this.fontRendererObj, EnumChatFormatting.GRAY + "Press G to toggle aim assist", centerX - 100, startY + 350, 16777215);
@@ -132,12 +132,23 @@ public class AimAssistGui extends GuiScreen {
 
    private void applySettings() {
       try {
-         AimHelper.config.strength = Float.parseFloat(this.strengthField.getText());
-         AimHelper.config.maxDistance = Float.parseFloat(this.distanceField.getText());
-         AimHelper.config.smoothFactor = Float.parseFloat(this.smoothField.getText());
-         AimHelper.config.fov = Float.parseFloat(this.fovField.getText());
-         AimHelper.config.verticalStrength = Float.parseFloat(this.verticalField.getText());
-         AimHelper.config.horizontalStrength = Float.parseFloat(this.horizontalField.getText());
+         // v4.6.4: clamp to the same bounds the config load enforces - the
+         // labels promise ranges, and an unclamped value (strength 5.0, FOV
+         // 500) would persist and act at full effect until some later reload
+         // clamped it silently. These bounds are the authoritative ones
+         // (AimAssistConfig.load).
+         AimHelper.config.strength = clamp(
+                 Float.parseFloat(this.strengthField.getText()), 0.0F, 1.0F);
+         AimHelper.config.maxDistance = clamp(
+                 Float.parseFloat(this.distanceField.getText()), 1.0F, 64.0F);
+         AimHelper.config.smoothFactor = clamp(
+                 Float.parseFloat(this.smoothField.getText()), 0.05F, 1.0F);
+         AimHelper.config.fov = clamp(
+                 Float.parseFloat(this.fovField.getText()), 10.0F, 360.0F);
+         AimHelper.config.verticalStrength = clamp(
+                 Float.parseFloat(this.verticalField.getText()), 0.0F, 2.0F);
+         AimHelper.config.horizontalStrength = clamp(
+                 Float.parseFloat(this.horizontalField.getText()), 0.0F, 2.0F);
       } catch (NumberFormatException e) {
          this.mc.thePlayer.addChatMessage(new ChatComponentText(
                  EnumChatFormatting.RED + "[MOG-AIMASSIST] Invalid number format!"));
@@ -145,6 +156,11 @@ public class AimAssistGui extends GuiScreen {
       }
       // v4.4.0: persistence - the applied settings survive the restart
       AimHelper.config.save(net.zaminmc.armorrepair.ArmorRepairConfig.getConfigFile());
+   }
+
+   /** v4.6.4: keeps a GUI-entered value inside the enforced config range. */
+   private static float clamp(float v, float min, float max) {
+      return Math.max(min, Math.min(max, v));
    }
 
    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {

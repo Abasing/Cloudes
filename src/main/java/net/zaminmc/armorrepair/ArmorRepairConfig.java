@@ -189,18 +189,6 @@ public final class ArmorRepairConfig {
         configDir = dir;
         configFile = new File(dir, "armorrepair.cfg");
         profileFile = new File(dir, "armorrepair-profile.cfg");
-        // v4.6.3: a sudden shutdown can leave the config empty, truncated or
-        // garbled - restore it from the .bak backup BEFORE anything parses
-        // it (a parse of the damaged file is what resets everything to the
-        // defaults). Also runs for the profile file, in loadManualProfile.
-        if (ConfigBackup.recover(configFile, "general", "aimhelper")) {
-            configRestoredFromBackup = true;
-            ArmorRepair.LOGGER.warn("[config] armorrepair.cfg was damaged "
-                    + "(crash or power cut) and has been restored from "
-                    + "armorrepair.cfg.bak");
-            DebugLog.log("config", "armorrepair.cfg was damaged and has "
-                    + "been restored from the armorrepair.cfg.bak backup");
-        }
         load();
     }
 
@@ -211,6 +199,22 @@ public final class ArmorRepairConfig {
 
     public static void load() {
         if (configFile == null) return;
+        // v4.6.4: the crash recovery runs on EVERY load, not just the launch
+        // one. /armorrepair reload is the other parse path, and WITHOUT this
+        // a file damaged after launch (a hand edit gone wrong, a disk error)
+        // would hit Forge's parser: it renames the file to .errored, resets
+        // every key to the defaults - and the save() that follows would then
+        // push those defaults into the .bak backup too, taking the last
+        // known-good content with it. Restoring the backup BEFORE the parse
+        // keeps every path (launch and reload) under the same guarantee.
+        if (ConfigBackup.recover(configFile, "general", "aimhelper")) {
+            configRestoredFromBackup = true;
+            ArmorRepair.LOGGER.warn("[config] armorrepair.cfg was damaged "
+                    + "(crash, power cut or a bad edit) and has been restored "
+                    + "from armorrepair.cfg.bak");
+            DebugLog.log("config", "armorrepair.cfg was damaged and has "
+                    + "been restored from the armorrepair.cfg.bak backup");
+        }
         BackedConfiguration c = new BackedConfiguration(configFile,
                 "general", "aimhelper");
         cached = c;
