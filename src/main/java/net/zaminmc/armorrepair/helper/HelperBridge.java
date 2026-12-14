@@ -36,6 +36,11 @@ import net.zaminmc.armorrepair.ArmorRepair;
  * If a response ever times out the bridge declares the helper dead, kills it
  * and the next use starts a fresh process - a desynchronized pipe must never
  * be reused.
+ *
+ * v4.6.4 restart hygiene: each ResponsePump is bound to exactly the process
+ * it drains, so the OLD pump's EOF after a restart can never mark the healthy
+ * successor dead, and a heartbeat that the restart path's stop() killed is
+ * re-created. process/stdin/version are volatile for cross-thread reads.
  */
 public final class HelperBridge {
 
@@ -49,8 +54,8 @@ public final class HelperBridge {
             + "its jar on the next start.\n";
     private static final long CMD_TIMEOUT_MS = 2500;
 
-    private static Process process;
-    private static OutputStream stdin;
+    private static volatile Process process;
+    private static volatile OutputStream stdin;
     private static Thread pump;
     private static Thread heartbeat;
     private static final BlockingQueue<String> responses = new LinkedBlockingQueue<String>();
@@ -58,7 +63,7 @@ public final class HelperBridge {
     private static volatile boolean alive;
     private static volatile boolean stopRequested;
     private static String exePath;
-    private static String version = "?";
+    private static volatile String version = "?";
     /** Raw DPI fields from the HELLO handshake ("pA=1 hA=1 wA=0 matched=1")
      *  or "legacy" for a pre-4.1.0 helper - verbatim for the diagnostics. */
     private static volatile String dpiStatus = "legacy";
@@ -122,7 +127,8 @@ public final class HelperBridge {
                 synchronized (PROTOCOL_LOCK) {
                     responses.clear();
                 }
-                pump = new Thread(new ResponsePump(), "ArmorRepair-HelperPump");
+                pump = new Thread(new ResponsePump(process, process.getInputStream()),
+                        "ArmorRepair-HelperPump");
                 pump.setDaemon(true);
                 pump.start();
                 String hello = rawCommand("HELLO", 4000);
@@ -150,6 +156,14 @@ public final class HelperBridge {
                 ArmorRepair.LOGGER.info("[helper] started " + exe.getFileName()
                         + " (version " + version + ", " + getPidOf(process)
                         + ", jvm pid " + getJvmPid() + ", dpi " + dpiStatus + ")");
+                // v4.6.4: a restart goes through stop(), whose brief
+                // stopRequested=true the heartbeat may already have acted
+                // on. A thread that returned stays dead forever, and a
+                // non-null reference would skip the check below - so replace
+                // a dead one; a live one keeps running.
+                if (heartbeat != null && !heartbeat.isAlive()) {
+                    heartbeat = null;
+                }
                 if (heartbeat == null) {
                     heartbeat = new Thread(new Heartbeat(), "ArmorRepair-HelperPing");
                     heartbeat.setDaemon(true);
@@ -486,10 +500,20 @@ public final class HelperBridge {
     // -------------------------------------------------------------- threads
 
     private static final class ResponsePump implements Runnable {
+        /** v4.6.4: the process THIS pump drains - captured at construction,
+         *  never re-read from the field (a restart reassigns it). */
+        private final Process myProcess;
+        private final InputStream myStdout;
+
+        ResponsePump(Process p, InputStream stdout) {
+            myProcess = p;
+            myStdout = stdout;
+        }
+
         public void run() {
             try {
                 BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(process.getInputStream(), "US-ASCII"));
+                        new InputStreamReader(myStdout, "US-ASCII"));
                 String line;
                 while ((line = reader.readLine()) != null) {
                     line = line.trim();
@@ -497,7 +521,16 @@ public final class HelperBridge {
                 }
             } catch (Throwable ignored) {
             }
-            alive = false; // EOF: process gone
+            // v4.6.4: EOF means THIS process is gone. When a restart already
+            // replaced it (ensureAlive), the old pump's EOF must never mark
+            // the healthy successor dead - the identity check makes each
+            // pump authoritative for exactly its own process. Without it a
+            // restart could flunk its own liveness a moment later (a spurious
+            // "helper restart throttled" -> the packet fallback for a flow
+            // the freshly started helper could have run).
+            if (process == myProcess) {
+                alive = false; // EOF: the live helper is gone
+            }
         }
     }
 
