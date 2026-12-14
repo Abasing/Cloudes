@@ -498,6 +498,18 @@ reachable through the GUI (H) and `/aimhelper`.
 `preferHealPotion` are unused since v4.2.2 and kept for config
 compatibility.)
 
+**Your settings survive updates and crashes.** The config keys have kept
+their names across versions, so installing a new jar over an old one keeps
+every setting and the AimHelper ignore list. And the config is crash-safe
+since 4.6.3: every save also updates an `armorrepair.cfg.bak` next to it,
+and a config left empty, truncated or garbled by a power cut or hard
+shutdown is restored from that backup before it is ever loaded - one chat
+line tells you when that happened. The profile file
+(`armorrepair-profile.cfg`) is protected the same way. (Older
+`armorrepair.cfg_<date>.errored` files in your config folder, if you ever
+see one, are configs Forge set aside as unreadable in a past crash - with
+4.6.3 that path is no longer taken; they can be deleted.)
+
 ## Requirements / notes
 
 - **Windows** for exe mode (the helper is a native x64 binary). On other

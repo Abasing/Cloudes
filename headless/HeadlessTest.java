@@ -1,8 +1,12 @@
 package net.zaminmc.armorrepair.helper;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.zaminmc.armorrepair.ConfigBackup;
 import net.zaminmc.armorrepair.ManualProfile;
 import net.zaminmc.armorrepair.RepairBrain;
 import net.zaminmc.armorrepair.bow.BowHelper;
@@ -133,6 +137,7 @@ public final class HeadlessTest {
         scenarioProfilePersistence();
         scenarioRecoverySweep();
         scenarioInventoryClosedGuarantee();
+        scenarioConfigBackup();
 
         System.out.println();
         for (String f : failureLines) {
@@ -3410,6 +3415,142 @@ public final class HeadlessTest {
             if (e.startsWith(prefix)) n++;
         }
         return n;
+    }
+
+    /**
+     * v4.6.3 crash-safe config storage: the ConfigBackup class (the real one
+     * from build/classes/main) against every corruption shape a sudden
+     * power cut produces - the empty file, the torn tail, the garbled write
+     * - plus the guarantees that matter around it: the backup is only ever
+     * written from a file that validated, and a damaged main file is
+     * restored from the backup before anything parses it.
+     */
+    private static void scenarioConfigBackup() throws Exception {
+        System.out.println("\n--- v4.6.3 config backup: crash-safe config storage ---");
+        File dir = Files.createTempDirectory("ar-cfgbackup").toFile();
+        try {
+            File cfg = new File(dir, "armorrepair.cfg");
+            File bak = new File(dir, "armorrepair.cfg.bak");
+            // a config shaped exactly like the real one: Forge's header, the
+            // aimhelper category (with the multi-line ignore list) and the
+            // general category - categories are written alphabetically, so
+            // a torn tail loses general, a torn head loses aimhelper
+            String good = "# Configuration file\n\n"
+                    + "aimhelper {\n"
+                    + "    S:command=\"/repair hand\"\n"
+                    + "    B:onlyPlayers=true\n"
+                    + "    S:ignoredPlayers <\n"
+                    + "        Steve,\n"
+                    + "        Alex\n"
+                    + "     >\n"
+                    + "}\n\n"
+                    + "general {\n"
+                    + "    B:enabled=true\n"
+                    + "    I:repairSlot=3\n"
+                    + "}\n";
+
+            // ---- validation ------------------------------------------------
+            write(cfg, good);
+            check("backup: a real config shape validates",
+                    ConfigBackup.isGood(cfg, "general", "aimhelper"));
+            check("backup: comments with braces do not break validation",
+                    ConfigBackup.isGood(textFile(dir, "comments",
+                            good.replace("    B:enabled=true",
+                                    "    # weird { comment } line")),
+                            "general", "aimhelper"));
+            write(cfg, "");
+            check("backup: an empty file does not validate (lost page cache)",
+                    !ConfigBackup.isGood(cfg, "general", "aimhelper"));
+            write(cfg, good.substring(0, good.length() - 30));
+            check("backup: a torn tail does not validate",
+                    !ConfigBackup.isGood(cfg, "general", "aimhelper"));
+            write(cfg, good.replace("# Configuration file", "\u0000\u0000garbage\u0000"));
+            check("backup: a garbled file does not validate",
+                    !ConfigBackup.isGood(cfg, "general", "aimhelper"));
+            write(cfg, good.replace("general {", "generalx {"));
+            check("backup: a file missing a required category does not validate",
+                    !ConfigBackup.isGood(cfg, "general", "aimhelper"));
+
+            // ---- refresh: only a good file reaches the backup ------------
+            write(cfg, good);
+            delete(bak);
+            check("backup: refresh writes the backup from a good file",
+                    ConfigBackup.refresh(cfg, "general", "aimhelper")
+                            && bak.isFile() && read(bak).equals(good));
+            check("backup: refresh on an unchanged file keeps it stable",
+                    ConfigBackup.refresh(cfg, "general", "aimhelper")
+                            && read(bak).equals(good));
+            write(cfg, "\u0000torn write\u0000");
+            check("backup: refresh REFUSES to back up a damaged file",
+                    !ConfigBackup.refresh(cfg, "general", "aimhelper")
+                            && read(bak).equals(good));
+
+            // ---- recover: a damaged main file comes back from the backup --
+            write(cfg, "");
+            check("backup: an empty main file is restored from the backup",
+                    ConfigBackup.recover(cfg, "general", "aimhelper")
+                            && read(cfg).equals(good));
+            write(cfg, good.substring(0, good.length() - 30));
+            check("backup: a torn main file is restored from the backup",
+                    ConfigBackup.recover(cfg, "general", "aimhelper")
+                            && read(cfg).equals(good));
+            write(cfg, "\u0000garbage\u0000");
+            check("backup: a garbled main file is restored from the backup",
+                    ConfigBackup.recover(cfg, "general", "aimhelper")
+                            && read(cfg).equals(good));
+            delete(cfg);
+            check("backup: a lost main file is restored from the backup",
+                    ConfigBackup.recover(cfg, "general", "aimhelper")
+                            && read(cfg).equals(good));
+            check("backup: an intact main file is left alone",
+                    !ConfigBackup.recover(cfg, "general", "aimhelper")
+                            && read(cfg).equals(good));
+
+            // ---- recover: never makes things worse -------------------------
+            write(cfg, "\u0000garbage\u0000");
+            delete(bak);
+            check("backup: no backup means no restore (and no data loss)",
+                    !ConfigBackup.recover(cfg, "general", "aimhelper")
+                            && read(cfg).equals("\u0000garbage\u0000"));
+            write(bak, "\u0000also broken\u0000");
+            check("backup: a damaged backup is never used",
+                    !ConfigBackup.recover(cfg, "general", "aimhelper")
+                            && read(cfg).equals("\u0000garbage\u0000"));
+        } finally {
+            deleteDir(dir);
+        }
+    }
+
+    private static File textFile(File dir, String name, String text)
+            throws Exception {
+        File f = new File(dir, name + ".cfg");
+        write(f, text);
+        return f;
+    }
+
+    private static void write(File f, String text) throws Exception {
+        Files.write(f.toPath(), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String read(File f) throws Exception {
+        return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+    }
+
+    private static void delete(File f) {
+        if (f != null && f.isFile() && !f.delete()) {
+            f.deleteOnExit();
+        }
+    }
+
+    private static void deleteDir(File dir) {
+        if (dir == null || !dir.isDirectory()) return;
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (f.isDirectory()) deleteDir(f); else delete(f);
+            }
+        }
+        if (!dir.delete()) dir.deleteOnExit();
     }
 
     private static void check(String what, boolean ok) {

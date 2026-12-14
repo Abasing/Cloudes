@@ -3,6 +3,21 @@
 All notable changes to ArmorRepair are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) with a version per release.
 
+## [4.6.3]
+
+### Added
+
+- **crash-safe config storage**: a sudden power cut or hard shutdown could
+  leave `config/armorrepair.cfg` (and the profile file) empty, truncated or
+  garbled - and Forge's config parser then quietly loaded defaults over it,
+  taking every setting and the AimHelper ignore list with it. Every save now
+  also refreshes a `armorrepair.cfg.bak` next to the config (written via a
+  temp file, flushed to disk and swapped in atomically, and only ever from a
+  file that just validated), and before the config is loaded a damaged file
+  is restored from that backup - settings survive the crash instead of
+  resetting. When a restore happens, one chat line says so. The profile
+  file gets the same treatment.
+
 ## [4.6.2]
 
 ### Fixed

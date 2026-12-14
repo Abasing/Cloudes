@@ -168,6 +168,20 @@ public final class ArmorRepairConfig {
     /** v4.5.0: the separate profile file (config/armorrepair-profile.cfg). */
     private static File profileFile;
 
+    /**
+     * v4.6.3: set when a damaged config file was restored from the .bak
+     * backup during this launch - the tick handler turns it into one chat
+     * line so the restore is visible, not silent.
+     */
+    private static boolean configRestoredFromBackup = false;
+
+    /** True once when a restore happened; false afterwards. */
+    public static boolean consumeConfigRestoredNotice() {
+        if (!configRestoredFromBackup) return false;
+        configRestoredFromBackup = false;
+        return true;
+    }
+
     private ArmorRepairConfig() {
     }
 
@@ -175,6 +189,18 @@ public final class ArmorRepairConfig {
         configDir = dir;
         configFile = new File(dir, "armorrepair.cfg");
         profileFile = new File(dir, "armorrepair-profile.cfg");
+        // v4.6.3: a sudden shutdown can leave the config empty, truncated or
+        // garbled - restore it from the .bak backup BEFORE anything parses
+        // it (a parse of the damaged file is what resets everything to the
+        // defaults). Also runs for the profile file, in loadManualProfile.
+        if (ConfigBackup.recover(configFile, "general", "aimhelper")) {
+            configRestoredFromBackup = true;
+            ArmorRepair.LOGGER.warn("[config] armorrepair.cfg was damaged "
+                    + "(crash or power cut) and has been restored from "
+                    + "armorrepair.cfg.bak");
+            DebugLog.log("config", "armorrepair.cfg was damaged and has "
+                    + "been restored from the armorrepair.cfg.bak backup");
+        }
         load();
     }
 
@@ -185,7 +211,8 @@ public final class ArmorRepairConfig {
 
     public static void load() {
         if (configFile == null) return;
-        Configuration c = new Configuration(configFile);
+        BackedConfiguration c = new BackedConfiguration(configFile,
+                "general", "aimhelper");
         cached = c;
         // Reading a category creates it with the comments; values default to
         // the field values above.
@@ -409,6 +436,10 @@ public final class ArmorRepairConfig {
         // file, in the "aimhelper" category
         net.zaminmc.armorrepair.aim.AimHelper.config.load(c);
         if (c.hasChanged()) c.save();
+        // v4.6.3: keep the crash-safe backup in step with the file even on a
+        // launch where nothing changed (first launch after the update, a
+        // settings edit from an earlier session, ...)
+        ConfigBackup.refresh(configFile, "general", "aimhelper");
     }
 
     /**
@@ -504,6 +535,16 @@ public final class ArmorRepairConfig {
      */
     public static ManualProfile loadManualProfile() {
         if (profileFile == null) return new ManualProfile();
+        // v4.6.3: same crash recovery as the main config - restore the last
+        // good profile from the backup before the file is parsed
+        if (ConfigBackup.recover(profileFile, "profile")) {
+            ArmorRepair.LOGGER.warn("[profile] armorrepair-profile.cfg was "
+                    + "damaged (crash or power cut) and has been restored "
+                    + "from armorrepair-profile.cfg.bak");
+            DebugLog.log("config", "armorrepair-profile.cfg was damaged and "
+                    + "has been restored from the armorrepair-profile.cfg.bak "
+                    + "backup");
+        }
         try {
             Configuration c = new Configuration(profileFile);
             int[] delays = c.get("profile", "delays",
@@ -536,7 +577,8 @@ public final class ArmorRepairConfig {
     public static void saveManualProfile(ManualProfile p) {
         if (profileFile == null || p == null) return;
         try {
-            Configuration c = new Configuration(profileFile);
+            BackedConfiguration c = new BackedConfiguration(profileFile,
+                    "profile");
             c.get("profile", "delays", new int[0],
                     "learned hold->repair delays (ticks, oldest first)")
                     .set(p.saveDelays());

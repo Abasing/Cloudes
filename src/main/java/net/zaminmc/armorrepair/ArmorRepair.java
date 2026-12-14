@@ -107,7 +107,7 @@ import org.apache.logging.log4j.Logger;
 public class ArmorRepair {
     public static final String MODID = "armorrepair";
     public static final String NAME = "ArmorRepair";
-    public static final String VERSION = "4.6.2";
+    public static final String VERSION = "4.6.3";
 
     public static final Logger LOGGER = LogManager.getLogger(NAME);
 
@@ -124,10 +124,10 @@ public class ArmorRepair {
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
-        ArmorRepairConfig.init(event.getModConfigurationDirectory());
         // v4.5.0: the client-side debug log - logs/armorrepair-latest.log,
         // rotated Minecraft-style on every start (the history archives stay)
         DebugLog.init(event.getModConfigurationDirectory().getParentFile());
+        ArmorRepairConfig.init(event.getModConfigurationDirectory());
         DebugLog.log("mod", "ArmorRepair " + VERSION + " preInit - config dir "
                 + event.getModConfigurationDirectory().getAbsolutePath());
     }

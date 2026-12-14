@@ -233,6 +233,14 @@ public class ArmorRepairHandler {
         }
         clientTicks++;
 
+        // v4.6.3: one visible line when the config was restored from the
+        // crash backup during this launch - a silent restore looks like
+        // nothing happened, and the player should know
+        if (ArmorRepairConfig.consumeConfigRestoredNotice()) {
+            chatOnClient(mc, "info", "config was damaged (crash or power cut) "
+                    + "and restored from the backup - your settings are intact");
+        }
+
         if (lastPlayer != player) {
             if (brain.isBusy()) {
                 log("warn", "world/player changed during a repair flow; the flow was reset - "
