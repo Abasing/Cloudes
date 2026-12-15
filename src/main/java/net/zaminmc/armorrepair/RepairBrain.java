@@ -1128,6 +1128,15 @@ public final class RepairBrain {
 
     /** Hard-reset any active flow (world/player changed). */
     public void abort() {
+        // v4.7.0: a piece that was already staged when the flow died must
+        // not strand - the sweep re-verifies everything against the live
+        // inventory before it clicks anything, and clears itself silently
+        // when the piece is gone (a death that dropped the inventory).
+        // armorMoved is cleared so a later reset can never double-enqueue.
+        if (armorMoved && armorIndex >= 0 && armorIndex <= 3 && hotbarE >= 0) {
+            enqueueRecovery(armorIndex, hotbarE, armorSnapshot);
+            armorMoved = false;
+        }
         state = S_IDLE;
         step = 0;
         pendingManual = false;
@@ -1301,7 +1310,10 @@ public final class RepairBrain {
             return recoveryQueue.isEmpty();
         }
         // the real sweep: the armor slot must be EMPTY (a foreign stack there
-        // would be displaced by the click - the inviolable rule)
+        // would be displaced by the click - the inviolable rule). A foreign
+        // occupant BLOCKS the sweep (it may be transient; the 60 s give-up
+        // bound covers the permanent case) and a same-type occupant was
+        // already cleared as "back on the body" above.
         if (!s.canClick || s.slotView(r.armorSlot).isPresent()) {
             return false; // wait (no state change - checked again next idle tick)
         }
@@ -2335,13 +2347,19 @@ public final class RepairBrain {
                 return;
             }
             case 4: // final held slot: back to the pre-flow held item
-                int target = originalHeld;
-                if (heldChanged) {
-                    out.log("info", "held: restoring the held slot to " + target
+                // v4.7.0: only when the player is STILL holding the staging
+                // slot - they may have scrolled to another slot during the
+                // watch (seconds in a fight), and their choice is never
+                // overridden by the restore
+                if (heldChanged && originalHeld >= 0 && originalHeld != hotbarE
+                        && s.selectedHotbar == hotbarE) {
+                    out.log("info", "held: restoring the held slot to " + originalHeld
                             + " [player-style hotbar key]");
-                }
-                if (s.selectedHotbar != target) {
-                    out.setHeld(target);
+                    out.setHeld(originalHeld);
+                } else if (heldChanged && s.selectedHotbar != originalHeld
+                        && s.selectedHotbar != hotbarE) {
+                    out.log("info", "held: the player switched to hotbar "
+                            + s.selectedHotbar + " during the flow - their choice stays");
                 }
                 finish(out, s);
                 return;
@@ -2727,15 +2745,13 @@ public final class RepairBrain {
         closeOurScreen(null, out); // adapter no-ops unless a GuiInventory is open
         out.ensureInventoryClosed("flow reset: " + reason);
         // v4.5.0: a reset mid-flow can strand the staged piece (death, world
-        // change) - when the piece is still tracked, the recovery sweep gets
-        // it once the player is back and clickable. The snapshot here may be
-        // null (reset is also called defensively); the handler-side world
-        // change path passes the last known state through its own reset.
-        if (armorMoved && armorIndex >= 0 && armorIndex <= 3) {
-            out2log("flow reset with the " + PIECE_NAMES[armorIndex]
-                    + " staged in hotbar slot " + (hotbarE + 1)
-                    + " - if it is still there, re-equip it or let the recovery"
-                    + " sweep handle it");
+        // change) - v4.7.0: the recovery sweep gets it queued RIGHT HERE
+        // (the sweep re-verifies everything against the live inventory
+        // before it clicks anything; if the death dropped the inventory the
+        // record clears itself silently on the next idle tick)
+        if (armorMoved && armorIndex >= 0 && armorIndex <= 3 && hotbarE >= 0) {
+            enqueueRecovery(armorIndex, hotbarE, armorSnapshot);
+            armorMoved = false;
         }
         state = S_IDLE;
     }

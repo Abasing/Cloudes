@@ -96,6 +96,7 @@ public final class HeadlessTest {
         scenarioExeRepairAndWearBack();
         scenarioExeTimeoutWearBack();
         scenarioExeCombatEarlyWearBack();
+        scenarioExeHeldChoiceRespected();
         scenarioExeWearBackFallbackOccupiedSpare();
         scenarioExeWearBackFallbackChestCrosshair();
         scenarioExeWearBackFallbackOldHelper();
@@ -112,6 +113,8 @@ public final class HeadlessTest {
         scenarioPacketRepairAndWearBack();
         scenarioPacketTimeout();
         scenarioPacketCombatEarlyWearBack();
+        scenarioPacketHeldChoiceRespected();
+        scenarioPacketDeathResetRecovery();
         scenarioBrainSlotGating();
         scenarioPacketFullHotbarRefusal();
         scenarioPacketOccupiedSlotStagesFree();
@@ -1331,6 +1334,46 @@ public final class HeadlessTest {
     }
 
     /**
+     * v4.7.0 HELD-CHOICE RESPECT (exe path): the player repairs the piece
+     * and scrolls to hotbar slot 4 mid-watch; the wear-back re-selects the
+     * staging slot for the equip (its own doing) and then puts the PLAYER's
+     * slot 4 back - the pre-flow slot 0 is never forced over their choice.
+     */
+    private static void scenarioExeHeldChoiceRespected() throws Exception {
+        final SimGame game = new SimGame();
+        game.standardBody();
+        SimLink link = new SimLink(game);
+        Capture cap = new Capture();
+        RepairBrain brain = brainFull(160, "(?i)(has been repaired)", 8, true, 200, true, 0, 600);
+        // mid-watch: the repair lands on the staged piece AND the player
+        // scrolls to hotbar slot 4 (their choice for the rest of the fight)
+        game.schedule(1200, new Runnable() {
+            public void run() {
+                if (game.slots[44] != null && game.slots[44].id == SimGame.HELMET) {
+                    game.slots[44].damage = 0;
+                    game.currentItem = 4;
+                }
+            }
+        });
+        NativeFlow flow = new NativeFlow(brain, game, link, 0, 8, 0,
+                game.armorView(0), cap, true);
+        flow.run();
+        RepairBrain.NativeResult r = cap.result;
+
+        check("exe held choice: success", r != null && r.success);
+        check("exe held choice: the note reports the repair",
+                r != null && r.note != null && r.note.contains("repaired"));
+        check("exe held choice: the helmet is back on the body REPAIRED",
+                game.slots[5] != null && game.slots[5].id == SimGame.HELMET
+                        && game.slots[5].damage == 0);
+        check("exe held choice: the staging slot is empty", game.slots[44] == null);
+        check("exe held choice: the PLAYER's slot 4 is selected again (not slot 0)",
+                game.currentItem == 4);
+        check("exe held choice: no screen left open", game.screenKind() == GamePort.SCREEN_NONE);
+        game.shutdown();
+    }
+
+    /**
      * v4.6.0 FALLBACK 1 - the fast right-click wear-back sees a SAME-ID
      * spare already in the armor slot (the player put one on during the
      * watch). The right-click equip would be a vanilla NO-OP against it
@@ -2062,6 +2105,103 @@ public final class HeadlessTest {
                         && sim3.armor[3].id == -1
                         && sim3.hotbar[8].id == SimGame.HELMET
                         && sim3.chatMessages.toString().contains("HELD"));
+    }
+
+    /**
+     * v4.7.0 HELD-CHOICE RESPECT (packet path): a player who scrolled to
+     * another hotbar slot during the watch keeps THEIR selection at the end
+     * of the flow - the pre-flow slot is only restored when the staging
+     * slot is still the held one.
+     */
+    private static void scenarioPacketHeldChoiceRespected() {
+        PacketSim sim = new PacketSim();
+        RepairBrain brain = brainFull(160, "(?i)(has been repaired)", 8, true, 200, true,
+                0, 600, false, RepairBrain.MODE_SEMI);
+        brain.requestManualRepair(sim.snapshot(), sim, false);
+        boolean repaired = false;
+        boolean scrolled = false;
+        int setHeldCallsBeforeScroll = -1;
+        for (int i = 0; i < 120 && brain.isBusy(); i++) {
+            if (!repaired && sim.sentChats.size() == 1) {
+                // the server repairs the held piece, and mid-watch the
+                // player scrolls to hotbar slot 4 (their pearls, say)
+                sim.hotbar[8] = new RepairBrain.ItemView(SimGame.HELMET, 1, 0, 300);
+                sim.currentItem = 4;
+                repaired = true;
+                scrolled = true;
+                setHeldCallsBeforeScroll = sim.setHeldCalls;
+            }
+            brain.tick(sim.snapshot(), sim);
+        }
+        check("held choice: the flow finished", !brain.isBusy());
+        check("held choice: the player scrolled mid-watch", scrolled);
+        check("held choice: the player's slot 4 STAYS selected (never overridden)",
+                sim.currentItem == 4);
+        check("held choice: no restore click went out after the scroll",
+                sim.setHeldCalls == setHeldCallsBeforeScroll);
+        check("held choice: the helmet is back on the body REPAIRED",
+                sim.armor[3] != null && sim.armor[3].id == SimGame.HELMET
+                        && sim.armor[3].damage == 0);
+    }
+
+    /**
+     * v4.7.0 DEATH-RESET RECOVERY (packet path): a flow that dies mid-watch
+     * with the piece staged (death/world change resets it) now enqueues the
+     * recovery sweep - after the respawn the piece goes back on the body
+     * without the player doing anything. And when the armor slot filled
+     * instead (a fresh kit), the doomed sweep clears itself immediately
+     * instead of waiting 60 s.
+     */
+    private static void scenarioPacketDeathResetRecovery() {
+        // 1. death mid-watch -> reset -> sweep re-equips after respawn
+        PacketSim sim = new PacketSim();
+        RepairBrain brain = brainFull(160, "(?i)(has been repaired)", 8, true, 200, true, 0, 600);
+        brain.requestManualRepair(sim.snapshot(), sim, false);
+        // run to the watch (piece staged + held)
+        for (int i = 0; i < 30 && brain.isBusy(); i++) {
+            brain.tick(sim.snapshot(), sim);
+        }
+        check("death recovery: the piece is staged in the hotbar",
+                sim.hotbar[8].id == SimGame.HELMET && sim.armor[3].id == -1);
+        // DEATH: the next snapshot says the player is gone
+        RepairBrain.Snapshot death = new RepairBrain.Snapshot(false, false, false,
+                sim.currentItem, sim.hotbar, sim.main, sim.armor, new String[0]);
+        brain.tick(death, sim);
+        check("death recovery: the flow reset", !brain.isBusy());
+        // respawn: the inventory kept the staged piece (keepInventory)
+        for (int i = 0; i < 80 && sim.armor[3].id != SimGame.HELMET; i++) {
+            brain.tick(sim.snapshot(), sim);
+        }
+        check("death recovery: the sweep put the helmet back on the body",
+                sim.armor[3].id == SimGame.HELMET && sim.armor[3].damage == 200);
+        check("death recovery: the staging slot is empty again", sim.hotbar[8].id == -1);
+        check("death recovery: the sweep announced itself",
+                sim.chatMessages.toString().contains("recovering"));
+
+        // 2. the armor slot filled instead (a fresh kit on respawn) - the
+        //    record clears immediately, no swap is ever clicked
+        PacketSim sim2 = new PacketSim();
+        RepairBrain brain2 = brainFull(160, "(?i)(has been repaired)", 8, true, 200, true, 0, 600);
+        brain2.requestManualRepair(sim2.snapshot(), sim2, false);
+        for (int i = 0; i < 30 && brain2.isBusy(); i++) {
+            brain2.tick(sim2.snapshot(), sim2);
+        }
+        RepairBrain.Snapshot death2 = new RepairBrain.Snapshot(false, false, false,
+                sim2.currentItem, sim2.hotbar, sim2.main, sim2.armor, new String[0]);
+        brain2.tick(death2, sim2);
+        // the respawn kit fills the armor slot (a helmet from the kit)
+        sim2.armor[3] = new RepairBrain.ItemView(SimGame.HELMET, 1, 0, 300);
+        int clicksBefore = sim2.swapClicks.size();
+        for (int i = 0; i < 20; i++) {
+            brain2.tick(sim2.snapshot(), sim2);
+        }
+        check("occupied clear: no swap was clicked against the occupied slot",
+                sim2.swapClicks.size() == clicksBefore);
+        check("occupied clear: the kit helmet stays on the body",
+                sim2.armor[3].damage == 0);
+        check("occupied clear: the staged piece stays a spare in the hotbar",
+                sim2.hotbar[8].id == SimGame.HELMET);
+        check("occupied clear: the brain is idle and quiet", !brain2.isBusy());
     }
 
     /**
@@ -3509,6 +3649,8 @@ public final class HeadlessTest {
         final List<String> sentChats = new ArrayList<String>();
         final List<String> chatKinds = new ArrayList<String>();
         final List<String> chatMessages = new ArrayList<String>();
+        /** v4.7.0: how often the flow selected a hotbar slot. */
+        int setHeldCalls;
 
         PacketSim() {
             for (int i = 0; i < 27; i++) main[i] = emptyView();
@@ -3636,6 +3778,7 @@ public final class HeadlessTest {
 
         public void setHeld(int hotbarIndex) {
             currentItem = hotbarIndex;
+            setHeldCalls++;   // v4.7.0: pins the never-override rule
         }
 
         public void sendChat(String message) {

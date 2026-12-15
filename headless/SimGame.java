@@ -159,7 +159,7 @@ final class SimGame implements GamePort {
     // ---------------------------------------------------------------- state
 
     final Stack[] slots = new Stack[45];     // window 0 container slots
-    int currentItem = 0;                     // held hotbar index
+    volatile int currentItem = 0;             // held hotbar index
     int screen = SCREEN_NONE;
     String chatField = "";
     volatile boolean playerAlive = true;

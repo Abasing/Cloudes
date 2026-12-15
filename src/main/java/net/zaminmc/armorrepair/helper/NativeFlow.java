@@ -186,6 +186,13 @@ public final class NativeFlow implements Runnable {
     /** v4.7.0: the watch ended early because the player was fighting. */
     private boolean combatEarlyTimeout;
     /**
+     * v4.7.0: the hotbar slot the PLAYER held when the wear-back had to
+     * re-select the staging slot for the equip (their mid-watch choice,
+     * restored afterwards instead of the pre-flow one; -1 = they never
+     * moved away).
+     */
+    private int playerHeldDuringWatch = -1;
+    /**
      * Set when a number-key swap landed on the wrong slot (the player's
      * cursor moved between the verified hover and the key press): the note
      * tells the player exactly how to put the item back by hand.
@@ -438,9 +445,16 @@ public final class NativeFlow implements Runnable {
         // the hold (watch=false above skips phase D via the hold note)
         if (watch) {
             wearBack(hotVk, hotLwjgl);
-            // restore the previously held slot
-            if (originalHeld >= 0 && originalHeld != hotbarE && heldNow() != originalHeld) {
-                int vk = port.hotbarKeyVk(originalHeld);
+            // restore the held slot - v4.7.0: the PLAYER's latest choice
+            // first (they may have scrolled during the watch, and the
+            // wear-back may have had to re-select the staging slot for the
+            // equip - their selection is put back, never the pre-flow one
+            // over it); only when the staging slot is still the held one
+            // (the flow's own re-select) is a restore due at all
+            int restoreTo = playerHeldDuringWatch >= 0 && playerHeldDuringWatch != hotbarE
+                    ? playerHeldDuringWatch : originalHeld;
+            if (restoreTo >= 0 && restoreTo != hotbarE && heldNow() == hotbarE) {
+                int vk = port.hotbarKeyVk(restoreTo);
                 if (vk >= 0) link.key(vk);
             }
             RepairBrain.ItemView worn = port.armorView(armorIndex);
@@ -864,6 +878,7 @@ public final class NativeFlow implements Runnable {
         // the piece must be the held item - the player may have switched
         // away during the watch
         if (heldNow() != hotbarE) {
+            playerHeldDuringWatch = heldNow();   // v4.7.0: their choice, restored after
             link.key(hotVk);   // no screen open: vanilla hotbar select + C09
             final int expect = hotbarE;
             waitFor("armor held (wear-back)", ACTION_WAIT_MS, new Condition() {
@@ -1175,8 +1190,9 @@ public final class NativeFlow implements Runnable {
                         + " back onto your body");
             }
             wearBack(hotVk, hotLwjgl);
-            // restore the previously held slot
-            if (originalHeld >= 0 && originalHeld != hotbarE && heldNow() != originalHeld) {
+            // restore the previously held slot - v4.7.0: same rule as the
+            // normal end, only when the player still holds the staging slot
+            if (originalHeld >= 0 && originalHeld != hotbarE && heldNow() == hotbarE) {
                 int vk = port.hotbarKeyVk(originalHeld);
                 if (vk >= 0) link.key(vk);
             }
