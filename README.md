@@ -42,15 +42,25 @@ presses the REAL right mouse button - vanilla equips the armor onto the
 empty slot, the way you would do it by hand. The inventory swap stays as
 the automatic fallback (a spare already in the slot, a chest or entity
 under the crosshair, a refused click - the verified swap carries it).
+And since 4.7.0 the wait itself is combat-aware: after a 4 s safe minimum
+a player who is actively fighting gets the piece back on UNREPAIRED
+instead of waiting out the whole watch (armor on the body beats armor in
+the hand), your own mid-watch hotbar choice is never overridden on
+restore, a flow that dies mid-watch leaves the piece to the recovery
+sweep instead of stranding it, and every flow logs its per-stage timings
+to the client debug log.
 
 The jar also carries three extras, so one mod does everything:
 
 - **AimHelper** - the standalone aim-assist feature (toggle key **G**, GUI
-  key **H**, `/aimhelper add|remove <player-name>` to never target a
-  player). Targets real players only by default, never villagers or
-  server NPCs, pauses itself while any menu is open and never tracks a
-  target through a wall. Every setting and the ignore list are saved to
-  the config.
+  key **H**, hold **V** to pause it through a crowd, **B** toggles the
+  player under your crosshair on the ignore list, `/aimhelper
+  add|remove <player-name>` for the typed path). Targets real players only
+  by default, never villagers or server NPCs, pauses itself while any menu
+  is open and never tracks a target through a wall. It HOLDS a valid
+  target instead of re-picking the closest every tick, and a small HUD
+  indicator (top right) always shows its state. Every setting and the
+  ignore list are saved to the config.
 - **BowHelper** - the bow-boost helper (4.6.0): draw your bow manually
   once and the helper records the exact draw duration; while the
   activation key (default **Left Ctrl**, rebindable) stays held together
@@ -68,7 +78,7 @@ The jar also carries three extras, so one mod does everything:
 
 The external helper exe performs every game-visible action at the OS level
 (real E key, real cursor moves, real digit keys, real mouse buttons); a
-headless end-to-end test (611 checks) runs the real flow engine and the
+headless end-to-end test (680 checks) runs the real flow engine and the
 real bow-helper engine against a two-layer simulator of the OS/LWJGL input
 layer and the vanilla mechanics on every push.
 The [CHANGELOG](CHANGELOG.md) has the full history.
@@ -166,6 +176,19 @@ can never drop or shuffle items mid-swap (`guardInput`, default on). During
 the watch no screens are open and no keys are pressed - your macro key
 reaches the game untouched.
 
+The watch itself is combat-aware (4.7.0): after a 4 s safe minimum (the
+double send plus a slow server's repair both fit inside it), a player who
+is actively fighting - attack or use key held, or hurt by a fresh hit -
+gets the piece back on UNREPAIRED instead of waiting out the full
+patience (armor on the body beats armor in the hand); the chat line
+names the fight so it never masquerades as a completed repair. A calm
+player keeps the full watch. And whatever the outcome, your own
+mid-watch hotbar choice wins: if you scrolled to your sword or pearls
+while waiting, the restore leaves that selection alone - the pre-flow
+slot is only restored when you never moved off it. A flow that dies
+mid-watch (death, world change) hands the staged piece to the recovery
+sweep instead of stranding it.
+
 ## The repair keybind
 
 Default **Y**, rebindable under Options > Controls > Armor Repair.
@@ -235,7 +258,10 @@ tiny, ALWAYS - the `/armorrepair debug` switch only controls the console:
 (all four pieces' durability at pick time), the staging slot decision,
 every window click with its packet parameters, every verification and
 poll result, every send, watch transitions, restore attempts and
-re-clicks, the outcome and its duration;
+re-clicks, the outcome and its duration; since 4.7.0 every flow also
+ends with ONE timing line - packet mode in ticks (grab / send / watch /
+restore), exe mode in milliseconds per real-input stage - so
+where-the-time-went is answered by the log itself;
 - the PvP edge cases: a damage tick with the inventory open near a swap
 (`PVP-EDGE`), a flow that ended with its inventory screen still open
 (`INVENTORY_LEFT_OPEN`), every input-lock engage/release and 15 s
@@ -256,7 +282,11 @@ and, the moment the brain is idle and the container is clickable, the
 same verified swap re-equips it - bounded re-clicks, one piece at a time,
 never while another flow runs, one "recovering: ..." warning per piece.
 A piece the flow deliberately left in your hand (the hold-only endings)
-never triggers the sweep.
+never triggers the sweep. Since 4.7.0 the same enqueue runs when a flow
+is aborted mid-watch by a death or world change: after the respawn the
+staged piece goes back on by itself - the sweep re-verifies everything
+against the live inventory first, so a death that dropped the inventory
+clears the record silently instead of clicking at ghosts.
 
 ## The automatic repair (full mode)
 
@@ -299,27 +329,57 @@ and the chat stays quiet (the console logs it).
 
 The standalone aim-assist feature ships inside this mod - one jar, no
 second install. The aim behaviour is the original one, unchanged: toggle
-key **G**, settings GUI key **H**, and while it is enabled the closest
-living target inside the FOV and range is aimed at with the configured
+key **G**, settings GUI key **H**, and while it is enabled a living
+target inside the FOV and range is aimed at with the configured
 strength while you attack (or always, with `requireClick` off). It only
 runs in-game: while any screen is open - your inventory, a chest or any
 other container menu, chat - the assist does nothing, the same way
 vanilla gates its own keybinds. It only tracks what you can actually see
 (4.6.1): a target with no clear line of sight - a wall, a floor, any
-block in between - is never tracked, so the closest target in clear
-sight is aimed at instead. And it only targets real players and hostile
-mobs (4.6.2): villagers, animals and the player-shaped server NPCs -
-lobby dummies, shopkeepers - are never targeted, no matter how the
-toggles are set. The players and mobs toggles include their type
+block in between - is never tracked. And it only targets real players
+and hostile mobs (4.6.2): villagers, animals and the player-shaped
+server NPCs - lobby dummies, shopkeepers - are never targeted, no matter
+how the toggles are set. The players and mobs toggles include their type
 (players on targets players, mobs on targets hostile mobs, both off
 targets nothing), and players-only is the default. A config saved by
 4.6.1 or older is migrated once on load - both toggles off (which used
 to target everything living) becomes players-only, everything else
 keeps its saved meaning - and the one changed case is announced in chat.
 
+Since 4.7.0 the assist HOLDS its target instead of re-picking the
+closest one every tick: a valid target is kept while it stays inside a
+1.25x margin around the acquire range and FOV cone, and a newcomer only
+takes over when it is meaningfully better (at most 70% of the current
+target's distance - or at least as close when the current one is
+unseen). A target that ducks behind cover is kept for a 10-tick grace
+while the camera FREEZES instead of snapping to whoever happens to be
+visible - a blocked target is still never aimed at, freezing is not
+tracking - and a target that turns ignored or dies is dropped the same
+tick. The lock resets on world change and respawn, so nothing from a
+previous world is ever tracked.
+
+- **hold-to-pause** (4.7.0, default **V**, rebindable): while the key is
+  held the assist lets go of the camera and drops its lock; releasing the
+  key is the whole restore - there is nothing to forget, the way the
+  persisted G toggle could be forgotten off through a crowded spawn. The
+  pause works in-game only, exactly like the assist itself.
+- **crosshair ignore toggle** (4.7.0, default **B**, rebindable): point
+  your crosshair at a player and press the key to toggle them on or off
+  the ignore list - one chat line confirms the flip. It works whether
+  the assist is on or off (it manages the list, not the camera), so the
+  ally you ignored to help them can be made targetable again mid-fight,
+  no typing.
+- **HUD indicator** (4.7.0, top right): `Aim paused (V held)` while the
+  pause key is down, `Aim: <name>` (with a `blocked` marker during the
+  LOS grace freeze) while tracking, and `<name> is ignored (B toggles)`
+  while you point at an ignored player. The assist's state is always
+  visible, never a guess. The repair flow's wear-back also freezes the
+  assist for the duration of its click window, so the camera can never
+  rotate between the crosshair check and the equip click.
 - **player ignore list**: `/aimhelper add <player-name>` - the assist will
   never target that player; `/aimhelper remove <player-name>` takes them
   off. `/aimhelper list` shows the list, `/aimhelper status` the summary.
+  The **B** key is the in-combat shortcut for the same list.
 - **persistence**: every setting, the enabled state and the ignore list
   live in `config/armorrepair.cfg` (category `aimhelper`) and survive
   restarts. The GUI's Apply button saves too.
@@ -459,7 +519,9 @@ command goes out through the identical chat-Enter packet directly.
 | `restart` | restart the helper exe |
 
 `/aimhelper` (the aim assist): `add` / `remove <player-name>` (ignore
-list), `list`, `on` / `off`, `status`.
+list), `list`, `on` / `off`, `status`. The **V** (hold-to-pause) and **B**
+(crosshair ignore toggle) keys are the in-combat shortcuts - see
+[The AimHelper](#the-aimhelper).
 
 `/bowhelper` (the bow helper): `status` (default), `on` / `off`,
 `mode fresh|best`, `reset` (forget every recording). The activation key
@@ -479,8 +541,8 @@ shown by `/armorrepair status`. Highlights:
 | `cooldownTicks` | `20` | anti-spam cooldown after every flow |
 | `requireDoublePress` | `true` | the repair key must be pressed twice (safety) |
 | `repairSlot` | `3` | the hotbar slot the repair flow uses (1-9; used while empty, otherwise the last free slot stages) |
-| `repairWaitTicks` | `200` | how long the wear-back watch waits (10 s) |
-| `wearBackOnTimeout` | `true` | re-equip unrepaired on timeout (with a warning) |
+| `repairWaitTicks` | `200` | how long the wear-back watch waits (10 s; a fighting player is re-equipped unrepaired after the first 4 s - see the wear-back) |
+| `wearBackOnTimeout` | `true` | re-equip unrepaired on timeout (with a warning); `false` = hold forever, never overridden |
 | `autoRepairBelow` | `30` | auto-trigger the flow under this durability percent (full mode; 0 = off) |
 | `autoRetryTicks` | `600` | backoff after an auto run without a confirmed repair |
 | `dropEmptyBottles` | `true` | hold-and-drop empty potion bottles when you are calm |
@@ -547,7 +609,7 @@ Rebuild it from `native/ArmorRepairHelper.c` when the protocol changes:
 x86_64-w64-mingw32-clang -O2 -Wall -Wextra -static \
     -o ArmorRepairHelper.exe native/ArmorRepairHelper.c -luser32
 bash native/protocol_test.sh        # protocol regression test (mock build)
-bash headless/run.sh                # headless END-TO-END test (611 checks:
+bash headless/run.sh                # headless END-TO-END test (680 checks:
                                     #   the real flow engine vs the simulator)
 ```
 
