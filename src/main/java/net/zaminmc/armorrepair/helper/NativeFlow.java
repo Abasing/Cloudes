@@ -230,6 +230,39 @@ public final class NativeFlow implements Runnable {
         this.guard = guard;
     }
 
+    /**
+     * v4.7.0: true while a native flow is inside a REAL mouse-button click
+     * window (the wear-back's right-click equip). The aim assist freezes
+     * for these ~100 ms: a camera rotation between the flow's crosshair
+     * read and the click landing would turn the equip into an interact and
+     * cost the slow inventory-swap fallback. Requests are counted so a
+     * cancelled flow can never leave the freeze stuck on.
+     */
+    private static volatile int aimFreezeRequests;
+
+    /** True while a flow needs the camera left alone (see aimFreezeRequests). */
+    public static boolean isAimFrozen() {
+        return aimFreezeRequests > 0;
+    }
+
+    /** An action that may fail the way the flow's own phases do. */
+    interface GuardedAction {
+        boolean run() throws Abort, HelperLink.Failure;
+    }
+
+    /**
+     * Runs the action with the aim assist frozen; the finally guarantees
+     * the freeze is released on every exit (abort, helper failure, crash).
+     */
+    static boolean runWithAimFrozen(GuardedAction action) throws Abort, HelperLink.Failure {
+        aimFreezeRequests++;
+        try {
+            return action.run();
+        } finally {
+            aimFreezeRequests--;
+        }
+    }
+
     public void cancel() {
         cancelled.set(true);
     }
@@ -903,7 +936,19 @@ public final class NativeFlow implements Runnable {
         log("info", "EXE flow WEAR-BACK: right-click equip (no inventory screen)");
         // up to two click attempts: the first can miss (a camera move in
         // the tiny window between the crosshair read and the click, a
-        // server that drops the use) - the retry re-checks everything
+        // server that drops the use) - the retry re-checks everything.
+        // v4.7.0: the whole press-verify window runs with the aim assist
+        // frozen - its rotation is exactly the camera move this guards
+        // against (see isAimFrozen).
+        return runWithAimFrozen(new GuardedAction() {
+            public boolean run() throws Abort, HelperLink.Failure {
+                return rightClickEquipAttempts();
+            }
+        });
+    }
+
+    /** The two-attempt right-click equip (runs inside the aim freeze). */
+    private boolean rightClickEquipAttempts() throws Abort, HelperLink.Failure {
         for (int attempt = 1; attempt <= 2; attempt++) {
             if (attempt == 2) {
                 if (!armorInStage()

@@ -150,6 +150,7 @@ public final class HeadlessTest {
         scenarioInventoryClosedGuarantee();
         scenarioConfigBackup();
         scenarioTargetEngine();
+        scenarioAimFreezeBracket();
 
         System.out.println();
         for (String f : failureLines) {
@@ -3564,6 +3565,42 @@ public final class HeadlessTest {
         d = e.update(cands(cand("a", 3.0, 44, true)), range, fov);
         check("engine: the lock holds at the strict cone edge",
                 d.target == "a");
+    }
+
+    /**
+     * v4.7.0 THE AIM FREEZE BRACKET: the wear-back's right-click window
+     * freezes the aim assist (a rotation between the crosshair read and
+     * the click turns the equip into an interact). The bracket must hold
+     * the freeze for exactly its own duration - including through an
+     * abort - or the assist would be dead forever.
+     */
+    private static void scenarioAimFreezeBracket() throws Exception {
+        check("aim freeze: idle by default", !NativeFlow.isAimFrozen());
+        final boolean[] insideSaw = new boolean[1];
+        boolean result = NativeFlow.runWithAimFrozen(new NativeFlow.GuardedAction() {
+            public boolean run() {
+                insideSaw[0] = NativeFlow.isAimFrozen();
+                return true;
+            }
+        });
+        check("aim freeze: frozen inside the bracket", insideSaw[0]);
+        check("aim freeze: the bracket returns the action's result", result);
+        check("aim freeze: released after the bracket", !NativeFlow.isAimFrozen());
+        boolean threw = false;
+        try {
+            NativeFlow.runWithAimFrozen(new NativeFlow.GuardedAction() {
+                public boolean run() throws NativeFlow.Abort {
+                    if (NativeFlow.isAimFrozen()) {
+                        throw new NativeFlow.Abort("simulated mid-click abort");
+                    }
+                    return false;
+                }
+            });
+        } catch (NativeFlow.Abort a) {
+            threw = true;
+        }
+        check("aim freeze: a mid-bracket abort propagates", threw);
+        check("aim freeze: released after the abort", !NativeFlow.isAimFrozen());
     }
 
     // ------------------------------------------------------------- plumbing

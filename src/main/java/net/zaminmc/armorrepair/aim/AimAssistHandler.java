@@ -104,6 +104,9 @@ public class AimAssistHandler {
       if (FlowInputLock.isActive()) {
          return;   // the repair flow owns the input while it grabs armor
       }
+      if (net.zaminmc.armorrepair.helper.NativeFlow.isAimFrozen()) {
+         return;   // v4.7.0: a wear-back click is in flight - the camera stays put
+      }
       // v4.7.0: the ignore key works whether the assist is on or not -
       // it manages the list, not the camera
       while (AimHelper.ignoreKey.isPressed()) {
