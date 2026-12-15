@@ -192,6 +192,11 @@ public final class NativeFlow implements Runnable {
      * moved away).
      */
     private int playerHeldDuringWatch = -1;
+
+    // ---- v4.7.0 per-stage timing (ms; 0 = the stage never ran). One
+    // summary line rides on the NativeResult and lands in the log at flow
+    // end - the "where does the time go" answer from real sessions.
+    private long msStart, msSwapOk, msHeld, msSend1, msSend2, msWatchEnd, msWearOk;
     /**
      * Set when a number-key swap landed on the wrong slot (the player's
      * cursor moved between the verified hover and the key press): the note
@@ -284,6 +289,8 @@ public final class NativeFlow implements Runnable {
 
     private RepairBrain.NativeResult execute() throws Abort, HelperLink.Failure {
 
+        msStart = System.currentTimeMillis();   // v4.7.0 timing
+
         // ---- prepare ------------------------------------------------------
         requirePlayer();
         String err = link.ensureAlive();
@@ -313,6 +320,7 @@ public final class NativeFlow implements Runnable {
 
         // ---- phase A: armor -> hotbar (inventory, verified hover, digit) --
         swapWithArmorSlot(false, hotVk, hotLwjgl);
+        msSwapOk = System.currentTimeMillis();   // v4.7.0 timing: armor OFF
 
         // ---- phase B: select the piece as the held item - the HOLD --------
         if (heldNow() != hotbarE) {
@@ -324,6 +332,7 @@ public final class NativeFlow implements Runnable {
                 }
             });
         }
+        msHeld = System.currentTimeMillis();   // v4.7.0 timing
 
         // ---- phase C: WATCH for the repair (v4.3.0) -----------------------
         // No keys are pressed here in MANUAL mode: the player's macro key
@@ -349,6 +358,7 @@ public final class NativeFlow implements Runnable {
             if (cfg.autoSend) {
                 log("info", "EXE flow SEND: repair command (1/2): " + cfg.command);
                 sendRepairCommand(cfg.command);
+                msSend1 = System.currentTimeMillis();   // v4.7.0 timing
                 boolean pieceLeft = false;
                 long gapDeadline = System.currentTimeMillis() + SEND_GAP_MS;
                 while (System.currentTimeMillis() < gapDeadline) {
@@ -372,6 +382,7 @@ public final class NativeFlow implements Runnable {
                 } else if (!pieceLeft) {
                     log("info", "EXE flow SEND: repair command (2/2): " + cfg.command);
                     sendRepairCommand(cfg.command);
+                    msSend2 = System.currentTimeMillis();   // v4.7.0 timing
                 }
             }
             long deadline = System.currentTimeMillis() + cfg.repairWaitTicks * 50L;
@@ -416,6 +427,7 @@ public final class NativeFlow implements Runnable {
                 }
                 sleep(POLL_MS);
             }
+            msWatchEnd = System.currentTimeMillis();   // v4.7.0 timing
         }
 
         if (playerReequipped) {
@@ -457,6 +469,7 @@ public final class NativeFlow implements Runnable {
                 int vk = port.hotbarKeyVk(restoreTo);
                 if (vk >= 0) link.key(vk);
             }
+            msWearOk = System.currentTimeMillis();   // v4.7.0 timing: armor BACK ON
             RepairBrain.ItemView worn = port.armorView(armorIndex);
             int pctLeft = worn.isPresent() && worn.maxDamage > 0
                     ? (worn.maxDamage - worn.damage) * 100 / worn.maxDamage : 0;
@@ -1291,13 +1304,59 @@ public final class NativeFlow implements Runnable {
 
     /** v4.2.2: three fields - no permission pass, no last reply, no durability flag. */
     private RepairBrain.NativeResult result(boolean success, String failReason, String note) {
-        return new RepairBrain.NativeResult(success, failReason, note);
+        return new RepairBrain.NativeResult(success, failReason, note, false, false,
+                timingSummary());
     }
 
     /** v4.3.1: the worn flag marks a VERIFIED re-equip (see NativeResult). */
     private RepairBrain.NativeResult result(boolean success, String failReason, String note,
                                             boolean warn, boolean worn) {
-        return new RepairBrain.NativeResult(success, failReason, note, warn, worn);
+        return new RepairBrain.NativeResult(success, failReason, note, warn, worn,
+                timingSummary());
+    }
+
+    /**
+     * v4.7.0: the per-stage timing summary - prep (start to the verified
+     * unequip), the unequip swap itself, the hold, send #1, the gap plus
+     * send #2, the watch, the wear-back, the total, and the ARMOR-OFF span
+     * (swap confirmed -> wear-back confirmed) that matters in PvP. Stages
+     * that never ran are skipped; ms.
+     */
+    private String timingSummary() {
+        if (msStart == 0) {
+            return null;   // execute() never got going - nothing to measure
+        }
+        long now = System.currentTimeMillis();
+        StringBuilder sb = new StringBuilder("timing: total ").append(now - msStart)
+                .append("ms");
+        if (msSwapOk > 0) {
+            sb.append(", prep ").append(msSwapOk - msStart)
+                    .append("ms (incl. the unequip swap)");
+        }
+        if (msHeld > 0) {
+            sb.append(", hold +").append(msHeld - msSwapOk).append("ms");
+        }
+        if (msSend1 > 0) {
+            sb.append(", send1 +").append(msSend1 - msHeld).append("ms");
+        }
+        if (msSend2 > 0) {
+            sb.append(", gap+send2 +").append(msSend2 - msSend1).append("ms");
+        }
+        if (msWatchEnd > 0) {
+            long from = msSend2 > 0 ? msSend2 : msSend1 > 0 ? msSend1 : msHeld;
+            sb.append(", watch ").append(msWatchEnd - from).append("ms");
+        }
+        if (msWearOk > 0) {
+            sb.append(", wear ").append(msWearOk - (msWatchEnd > 0 ? msWatchEnd : msHeld))
+                    .append("ms");
+            if (msSwapOk > 0) {
+                sb.append(", ARMOR OFF ").append(msWearOk - msSwapOk).append("ms");
+            }
+        } else if (msSwapOk > 0) {
+            sb.append(", ARMOR OFF ").append(now - msSwapOk)
+                    .append("ms (never confirmed back on)");
+        }
+        return sb.toString();
     }
 
     private static void log(String level, String message) {

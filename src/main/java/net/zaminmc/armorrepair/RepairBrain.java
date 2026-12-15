@@ -665,6 +665,14 @@ public final class RepairBrain {
     private long flowStartedAt = -1;
     private String lastRejectHint = "";
 
+    // ---- v4.7.0 per-stage timing (flowTicks; -1 = the stage never ran).
+    // One summary line per flow lands in the log - the "where did the
+    // time go" question answered with data from the player's own log
+    // instead of guesses.
+    private long tSwapClick = -1, tSwapOk = -1;
+    private long tSendOne = -1, tSendTwo = -1, tWatchEnd = -1;
+    private long tWearClick = -1, tWearOk = -1;
+
     // ---- v4.4.2 no-displacement rule ----------------------------------------
     // The v4.3.0 relocation machinery (displaced stack, fallback slot,
     // occupied-staging swap, where-did-it-land tracking) is GONE: the flow
@@ -780,22 +788,34 @@ public final class RepairBrain {
          * vs confirmed successful).
          */
         public final boolean worn;
+        /**
+         * v4.7.0: the per-stage timing summary (ms), logged by the host at
+         * flow end - null when the producer does not measure (the bottle
+         * drop, older callers).
+         */
+        public final String timing;
 
         public NativeResult(boolean success, String failReason, String note) {
-            this(success, failReason, note, false, false);
+            this(success, failReason, note, false, false, null);
         }
 
         public NativeResult(boolean success, String failReason, String note, boolean warn) {
-            this(success, failReason, note, warn, false);
+            this(success, failReason, note, warn, false, null);
         }
 
         public NativeResult(boolean success, String failReason, String note, boolean warn,
                             boolean worn) {
+            this(success, failReason, note, warn, worn, null);
+        }
+
+        public NativeResult(boolean success, String failReason, String note, boolean warn,
+                            boolean worn, String timing) {
             this.success = success;
             this.failReason = failReason;
             this.note = note;
             this.warn = warn;
             this.worn = worn;
+            this.timing = timing;
         }
     }
 
@@ -1697,6 +1717,13 @@ public final class RepairBrain {
         this.screenOpenByUs = false;
         this.screenOpenTries = 0;
         this.flowStartedAt = ticks;
+        this.tSwapClick = -1;
+        this.tSwapOk = -1;
+        this.tSendOne = -1;
+        this.tSendTwo = -1;
+        this.tWatchEnd = -1;
+        this.tWearClick = -1;
+        this.tWearOk = -1;
 
         if (testActive) {
             out.log("info", "=== TEST MODE: exactly one piece, cooldown untouched ===");
@@ -1845,6 +1872,7 @@ public final class RepairBrain {
         if (stage == null || !stage.isPresent() || !stage.sameType(armorSnapshot)) {
             // the piece left the staging slot - the player acted themselves
             disarmReplay();
+            tWatchEnd = flowTicks;   // v4.7.0 timing (the watch ended early)
             if (s.slotView(armorSlot).sameType(armorSnapshot)) {
                 outcome = "player";
                 out.log("info", "the " + PIECE_NAMES[armorIndex] + " was re-equipped by the "
@@ -1893,6 +1921,7 @@ public final class RepairBrain {
         }
         if (stage.maxDamage > 0 && stage.damage < watchStartDamage) {
             outcome = "repaired";
+            tWatchEnd = flowTicks;   // v4.7.0 timing: the repair landed
             noteWatchRepairLanded(out);
             out.log("info", "repair detected: damage " + watchStartDamage + " -> "
                     + stage.damage + "/" + stage.maxDamage + " - re-equipping the "
@@ -1919,6 +1948,7 @@ public final class RepairBrain {
             }
             outcome = "timeout";
             combatEarlyTimeout = true;
+            tWatchEnd = flowTicks;   // v4.7.0 timing
             out.log("warn", "combat wear-back: the player is fighting and no repair "
                     + "landed within " + (flowTicks - watchStartFlowTick)
                     + " ticks - re-equipping the " + PIECE_NAMES[armorIndex]
@@ -1937,6 +1967,7 @@ public final class RepairBrain {
             }
             if (cfg.wearBackOnTimeout) {
                 outcome = "timeout";
+                tWatchEnd = flowTicks;   // v4.7.0 timing
                 out.log("warn", "no repair detected within " + cfg.repairWaitTicks
                         + " ticks - re-equipping the " + PIECE_NAMES[armorIndex]
                         + " UNREPAIRED (" + pct(stage) + "% left)");
@@ -1994,6 +2025,7 @@ public final class RepairBrain {
                 + armorSlot + ") with hotbar " + hotbarE + " [player-style number-key "
                 + "swap; the server sees the armor enter the hotbar]");
         out.clickSwap(armorSlot, hotbarE);
+        tSwapClick = flowTicks;   // v4.7.0 timing
         state = S_VERIFY_MOVE;
         step = 1;
         // v4.4.5: the confirm is POLLED, not waited out - first check one
@@ -2013,6 +2045,7 @@ public final class RepairBrain {
             ItemView inE = s.slotView(36 + hotbarE);
             if (inE.sameStack(armorSnapshot) && !inArmorSlot.isPresent()) {
                 armorMoved = true;
+                tSwapOk = flowTicks;   // v4.7.0 timing: the armor is OFF
                 out.log("info", "swap confirmed by the synced view: " + PIECE_NAMES[armorIndex]
                         + " is in hotbar " + hotbarE + ", armor slot " + armorSlot + " is empty");
                 step = 4;
@@ -2153,6 +2186,7 @@ public final class RepairBrain {
                 }
                 out.log("info", "sending the repair command (1/2): " + cfg.command);
                 out.sendChat(cfg.command);
+                tSendOne = flowTicks;   // v4.7.0 timing
                 step = 1;
                 waitUntil = flowTicks + delay(SEND_GAP_TICKS);
                 return;
@@ -2170,6 +2204,7 @@ public final class RepairBrain {
                             + watchStartDamage + " -> " + stage.damage + ") - the second "
                             + "send is not needed");
                     outcome = "repaired";
+                    tWatchEnd = flowTicks;   // v4.7.0 timing (landed inside the gap)
                     state = S_RESTORE;
                     step = 0;
                     waitUntil = flowTicks + delay(cfg.settleTicks);
@@ -2178,6 +2213,7 @@ public final class RepairBrain {
                 if (flowTicks >= waitUntil) {
                     out.log("info", "sending the repair command (2/2): " + cfg.command);
                     out.sendChat(cfg.command);
+                    tSendTwo = flowTicks;   // v4.7.0 timing
                     watchDeadline = flowTicks + cfg.repairWaitTicks;
                     state = S_WATCH;
                     step = 0;
@@ -2256,6 +2292,7 @@ public final class RepairBrain {
                         + hotbarE + " back into armor slot " + armorSlot
                         + " [player-style number-key swap]");
                 out.clickSwap(armorSlot, hotbarE);
+                tWearClick = flowTicks;   // v4.7.0 timing
                 step = 1;
                 // v4.4.5: the same early-confirm poll as the unequip swap -
                 // confirmed the moment the synced view shows the piece back
@@ -2280,6 +2317,7 @@ public final class RepairBrain {
                 boolean stageStillHoldsPiece = stagedAtRestore != null && inStage != null
                         && inStage.isPresent() && inStage.sameStack(stagedAtRestore);
                 if (bodyHasPiece && !stageStillHoldsPiece) {
+                    tWearOk = flowTicks;   // v4.7.0 timing: the armor is BACK ON
                     out.log("info", "re-equipped (VERIFIED): " + PIECE_NAMES[armorIndex]
                             + " back in armor slot " + armorSlot + ", damage " + inArmor.damage
                             + "/" + inArmor.maxDamage + "; hotbar slot " + (hotbarE + 1)
@@ -2296,6 +2334,7 @@ public final class RepairBrain {
                     // BOTH slots hold identical stacks: the exchange happened
                     // between two fungible stacks and cannot be told apart -
                     // the piece counts as on the body, never re-click
+                    tWearOk = flowTicks;   // v4.7.0 timing: the armor is BACK ON
                     out.log("info", "the body and hotbar slot " + (hotbarE + 1)
                             + " hold identical stacks - the " + PIECE_NAMES[armorIndex]
                             + " counts as restored");
@@ -2411,6 +2450,7 @@ public final class RepairBrain {
         // screen at EVERY terminal path (the "inventory left open" report)
         out.ensureInventoryClosed("flow end (outcome=" + outcome + ")");
         long dur = ticks - flowStartedAt;
+        out.log("info", timingLine(dur));   // v4.7.0: one line, every flow
         // v4.3.1: THE TRUTH CHECK - the outcome wording is derived from the
         // synced inventory state, never from what the flow attempted. The
         // mod must never claim "back on your body" while the piece is still
@@ -2542,6 +2582,7 @@ public final class RepairBrain {
         int piece = armorIndex;
         int slot = hotbarE;
         testActive = false;
+        out.log("info", timingLine(dur));   // v4.7.0: one line, every flow
 
         if (!rollback) {
             out.testLine("pass", "TEST PASS - the whole chain works: the " + PIECE_NAMES[piece] + " was swapped into hotbar slot " + (slot + 1) + " and is HELD in your hand (no command was sent - repair it now and re-equip it when you are done). Every other item is where it was.");
@@ -2567,6 +2608,9 @@ public final class RepairBrain {
     public void applyNativeResult(NativeResult r, Snapshot s, Output out) {
         if (state != S_NATIVE || r == null) {
             return; // stale result (flow was already cancelled/reset)
+        }
+        if (r.timing != null) {
+            out.log("info", "exe flow " + r.timing);   // v4.7.0: the stage breakdown
         }
         long dur = ticks - flowStartedAt;
         failReason = r.failReason;
@@ -2798,6 +2842,48 @@ public final class RepairBrain {
                     + "[player-style C0D CloseWindow(0)]");
             out.closeInventory();
         }
+    }
+
+    /**
+     * v4.7.0: the per-stage timing summary - one log line per flow, the
+     * "where does the time go" answer from the player's own log. Spans are
+     * flowTicks (20 = 1 s); stages that never ran show as "-". The
+     * armor-off span (swap confirmed -> wear-back confirmed) is the number
+     * that matters in PvP: every tick of it is a tick without the piece.
+     */
+    private String timingLine(long totalTicks) {
+        StringBuilder sb = new StringBuilder("timing: total ").append(totalTicks)
+                .append("t");
+        if (tSwapClick >= 0) {
+            sb.append(", start->swapClick ").append(tSwapClick).append("t");
+        }
+        if (tSwapOk >= 0) {
+            sb.append(", swapConfirm +").append(tSwapOk - tSwapClick).append("t");
+        }
+        if (tSendOne >= 0) {
+            sb.append(", send1 +").append(tSendOne - tSwapOk).append("t");
+        }
+        if (tSendTwo >= 0) {
+            sb.append(", send2 +").append(tSendTwo - tSendOne).append("t");
+        }
+        if (tWatchEnd >= 0) {
+            long from = tSendTwo >= 0 ? tSendTwo : tSendOne >= 0 ? tSendOne : tSwapOk;
+            sb.append(", watch ").append(tWatchEnd - from).append("t");
+        }
+        if (tWearClick >= 0) {
+            sb.append(", wearClick +")
+                    .append(tWearClick - (tWatchEnd >= 0 ? tWatchEnd : tSwapOk)).append("t");
+        }
+        if (tWearOk >= 0) {
+            sb.append(", wearConfirm +").append(tWearOk - tWearClick).append("t");
+            if (tSwapOk >= 0) {
+                sb.append(", ARMOR OFF ").append(tWearOk - tSwapOk).append("t");
+            }
+        } else if (tSwapOk >= 0) {
+            sb.append(", ARMOR OFF ").append(totalTicks - tSwapOk)
+                    .append("t (never confirmed back on)");
+        }
+        return sb.toString();
     }
 
     /** Hint appended to swap-rejection failures: what to try next. */

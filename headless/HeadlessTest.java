@@ -1369,6 +1369,9 @@ public final class HeadlessTest {
         check("exe held choice: the staging slot is empty", game.slots[44] == null);
         check("exe held choice: the PLAYER's slot 4 is selected again (not slot 0)",
                 game.currentItem == 4);
+        check("exe held choice: the result carries the per-stage timing summary",
+                r != null && r.timing != null && r.timing.contains("ARMOR OFF")
+                        && r.timing.contains("watch"));
         check("exe held choice: no screen left open", game.screenKind() == GamePort.SCREEN_NONE);
         game.shutdown();
     }
@@ -2142,6 +2145,16 @@ public final class HeadlessTest {
         check("held choice: the helmet is back on the body REPAIRED",
                 sim.armor[3] != null && sim.armor[3].id == SimGame.HELMET
                         && sim.armor[3].damage == 0);
+        // v4.7.0: every flow ends with ONE per-stage timing line
+        String timing = null;
+        for (String line : sim.logLines) {
+            if (line.contains("timing: total")) timing = line;
+        }
+        check("held choice: the timing summary was logged", timing != null);
+        check("held choice: the timing summary carries the ARMOR-OFF span",
+                timing != null && timing.contains("ARMOR OFF"));
+        check("held choice: the timing summary carries the swap and send stages",
+                timing != null && timing.contains("swapConfirm") && timing.contains("send1"));
     }
 
     /**
@@ -3645,6 +3658,8 @@ public final class HeadlessTest {
          * and the brain takes its PAUSED path. Used by the pause scenarios.
          */
         boolean chestOpen;
+        /** v4.7.0: every brain log line, for the timing assertions. */
+        final List<String> logLines = new ArrayList<String>();
         final List<int[]> swapClicks = new ArrayList<int[]>();
         final List<String> sentChats = new ArrayList<String>();
         final List<String> chatKinds = new ArrayList<String>();
@@ -3810,6 +3825,7 @@ public final class HeadlessTest {
         }
 
         public void log(String level, String message) {
+            logLines.add("[" + level + "] " + message);   // v4.7.0: the timing lines
             if (System.getenv("AR_DEBUG") != null) {
                 System.out.println("[brain " + level + "] " + message);
             }
