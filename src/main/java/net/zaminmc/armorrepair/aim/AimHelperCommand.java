@@ -107,12 +107,15 @@ public class AimHelperCommand extends CommandBase {
                     + "): " + (AimHelper.aimAssistEnabled
                         ? EnumChatFormatting.GREEN + "ENABLED"
                         : EnumChatFormatting.RED + "DISABLED")
-                    + EnumChatFormatting.GRAY + "  toggle G, GUI H");
+                    + EnumChatFormatting.GRAY + "  toggle G, GUI H, hold "
+                    + keyName(AimHelper.pauseKey) + " to pause, "
+                    + keyName(AimHelper.ignoreKey) + " ignores the crosshair player");
             say(sender, EnumChatFormatting.GRAY + "range " + AimHelper.config.maxDistance
                     + " blocks, FOV " + AimHelper.config.fov + ", mobs "
                     + (AimHelper.config.onlyMobs ? "on" : "off") + ", players "
                     + (AimHelper.config.onlyPlayers ? "on" : "off")
-                    + (AimHelper.config.requireClick ? ", only while attacking" : ""));
+                    + (AimHelper.config.requireClick ? ", only while attacking" : "")
+                    + ", one lock at a time (switch only on a much closer target)");
             int n = AimHelper.config.ignoredPlayers.size();
             say(sender, EnumChatFormatting.GRAY + "ignore list (" + n + "): "
                     + (n == 0 ? "empty" : joinNames(AimHelper.config.ignoredPlayers)));
@@ -150,6 +153,12 @@ public class AimHelperCommand extends CommandBase {
             sb.append(names.get(i));
         }
         return sb.toString();
+    }
+
+    /** The bound key's name for the status lines ("V"), unbound "(none)". */
+    private static String keyName(net.minecraft.client.settings.KeyBinding binding) {
+        int code = binding.getKeyCode();
+        return code > 0 ? org.lwjgl.input.Keyboard.getKeyName(code) : "(none)";
     }
 
     private static void say(ICommandSender sender, String text) {

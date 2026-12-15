@@ -88,7 +88,12 @@ public class AimAssistGui extends GuiScreen {
       this.drawString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Horizontal Strength (0.0-2.0):", centerX - 100, startY + 175, 16777215);
       this.drawString(this.fontRendererObj, EnumChatFormatting.GRAY + "Press G to toggle aim assist", centerX - 100, startY + 350, 16777215);
       this.drawString(this.fontRendererObj, EnumChatFormatting.GRAY + "Press H to open this GUI", centerX - 100, startY + 365, 16777215);
-      this.drawString(this.fontRendererObj, EnumChatFormatting.GRAY + "Ignore players with /aimhelper add <name>", centerX - 100, startY + 380, 16777215);
+      this.drawString(this.fontRendererObj, EnumChatFormatting.GRAY + "Hold V to pause, B ignores the player in your crosshair", centerX - 100, startY + 380, 16777215);
+      String ignored = AimHelper.config.ignoredPlayers.isEmpty()
+              ? "nobody is ignored"
+              : AimHelper.config.ignoredPlayers.size() + ": "
+                      + joinNames(AimHelper.config.ignoredPlayers);
+      this.drawString(this.fontRendererObj, EnumChatFormatting.GRAY + "Ignored players - " + ignored, centerX - 100, startY + 395, 16777215);
       this.strengthField.drawTextBox();
       this.distanceField.drawTextBox();
       this.smoothField.drawTextBox();
@@ -161,6 +166,16 @@ public class AimAssistGui extends GuiScreen {
    /** v4.6.4: keeps a GUI-entered value inside the enforced config range. */
    private static float clamp(float v, float min, float max) {
       return Math.max(min, Math.min(max, v));
+   }
+
+   /** Comma-separated player names for the ignore-list footer. */
+   private static String joinNames(java.util.List<String> names) {
+      StringBuilder sb = new StringBuilder();
+      for (int i = 0; i < names.size(); i++) {
+         if (i > 0) sb.append(", ");
+         sb.append(names.get(i));
+      }
+      return sb.toString();
    }
 
    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {

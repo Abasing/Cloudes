@@ -6,6 +6,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.monster.EntityMob;
@@ -13,10 +14,14 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent.ClientTickEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent.Phase;
+import net.zaminmc.armorrepair.ArmorRepairConfig;
+import net.zaminmc.armorrepair.DebugLog;
 import net.zaminmc.armorrepair.helper.FlowInputLock;
 
 /**
@@ -38,6 +43,15 @@ import net.zaminmc.armorrepair.helper.FlowInputLock;
  * actually fighting. The engine state is reset whenever the world or the
  * player object changes (a retained entity must never outlive its world)
  * and whenever the assist is toggled off.
+ *
+ * v4.7.0 also adds the HOLD-TO-PAUSE key (default V): while it is held
+ * the assist lets go of the camera and drops its lock - walking through
+ * a crowded spawn without disabling the feature, and without anything to
+ * remember afterwards (releasing the key IS the restore). The ignore key
+ * (default B) toggles the player under the crosshair on the ignore list
+ * without typing a command, and the HUD shows the paused state, the
+ * current lock and an ignored player under the crosshair - the state is
+ * always visible, never a guess.
  */
 public class AimAssistHandler {
    private final Minecraft mc = Minecraft.getMinecraft();
@@ -90,6 +104,21 @@ public class AimAssistHandler {
       if (FlowInputLock.isActive()) {
          return;   // the repair flow owns the input while it grabs armor
       }
+      // v4.7.0: the ignore key works whether the assist is on or not -
+      // it manages the list, not the camera
+      while (AimHelper.ignoreKey.isPressed()) {
+         this.toggleCrosshairIgnored();
+      }
+      // v4.7.0: hold-to-pause - the assist lets go while the key is held;
+      // releasing it is the whole restore, so there is nothing to forget
+      if (AimHelper.isSuppressed()) {
+         if (this.target != null) {
+            this.engine.reset();
+            this.target = null;
+            this.targetFrozen = false;
+         }
+         return;
+      }
       this.selectTarget();
       boolean attacking = mc.gameSettings.keyBindAttack.isKeyDown();
       if (this.target != null && !this.targetFrozen
@@ -100,6 +129,86 @@ public class AimAssistHandler {
 
    /** The player the engine state was built for (world-change reset). */
    private EntityPlayerSP lastPlayer;
+
+   /**
+    * v4.7.0: B - toggle the player under the crosshair on the ignore
+    * list. No command typing mid-fight: point at them, press the key,
+    * the chat answers. An ignored player is dropped as a target the same
+    * tick (the engine sees them vanish from the candidate list).
+    */
+   private void toggleCrosshairIgnored() {
+      Minecraft mc = this.mc;
+      if (mc.thePlayer == null || mc.objectMouseOver == null
+            || mc.objectMouseOver.typeOfHit != MovingObjectPosition.MovingObjectType.ENTITY
+            || !(mc.objectMouseOver.entityHit instanceof EntityPlayer)) {
+         mc.thePlayer.addChatMessage(new ChatComponentText(
+               EnumChatFormatting.GRAY + "[AR] point your crosshair at the player"
+                     + " first, then press " + keyName(AimHelper.ignoreKey)
+                     + " to ignore/unignore them"));
+         return;
+      }
+      EntityPlayer hit = (EntityPlayer) mc.objectMouseOver.entityHit;
+      if (this.isNpc(hit)) {
+         mc.thePlayer.addChatMessage(new ChatComponentText(
+               EnumChatFormatting.GRAY + "[AR] that is not a real player - NPCs"
+                     + " are never targeted anyway"));
+         return;
+      }
+      String name = hit.getName();
+      boolean nowIgnored = !AimHelper.config.isIgnored(name);
+      if (nowIgnored) {
+         AimHelper.config.addIgnored(name);
+         mc.thePlayer.addChatMessage(new ChatComponentText(
+               EnumChatFormatting.GREEN + "[AR] " + EnumChatFormatting.WHITE + name
+                     + " is now ignored - the aim assist will not target them"));
+      } else {
+         AimHelper.config.removeIgnored(name);
+         mc.thePlayer.addChatMessage(new ChatComponentText(
+               EnumChatFormatting.GREEN + "[AR] " + EnumChatFormatting.WHITE + name
+                     + " can be targeted again"));
+      }
+      AimHelper.config.save(ArmorRepairConfig.getConfigFile());
+      DebugLog.log("aim", "ignore key: " + name + " -> "
+            + (nowIgnored ? "ignored" : "targetable") + " (crosshair toggle)");
+   }
+
+   /** The bound key's name ("B"), unbound shows "(none)". */
+   private static String keyName(KeyBinding binding) {
+      int code = binding.getKeyCode();
+      return code > 0 ? org.lwjgl.input.Keyboard.getKeyName(code) : "(none)";
+   }
+
+   /**
+    * v4.7.0: the small HUD indicator, top right - the assist's state is
+    * always visible, never a guess: the hold-to-pause marker while the
+    * key is held, the current lock's name while the assist is tracking,
+    * and an ignored player under the crosshair. Only in game; the debug
+    * overlay's own lines are never touched.
+    */
+   @SubscribeEvent
+   public void onOverlayText(RenderGameOverlayEvent.Text event) {
+      Minecraft mc = this.mc;
+      if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null) {
+         return;
+      }
+      if (AimHelper.aimAssistEnabled && AimHelper.isSuppressed()) {
+         event.right.add(EnumChatFormatting.YELLOW + "Aim paused ("
+               + keyName(AimHelper.pauseKey) + " held)");
+      } else if (AimHelper.aimAssistEnabled && this.target != null && this.target instanceof EntityPlayer) {
+         event.right.add(EnumChatFormatting.GREEN + "Aim: "
+               + ((EntityPlayer) this.target).getName()
+               + (this.targetFrozen ? EnumChatFormatting.YELLOW + " (blocked)" : ""));
+      }
+      if (mc.objectMouseOver != null
+            && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY
+            && mc.objectMouseOver.entityHit instanceof EntityPlayer) {
+         EntityPlayer hit = (EntityPlayer) mc.objectMouseOver.entityHit;
+         if (AimHelper.config.isIgnored(hit.getName())) {
+            event.right.add(EnumChatFormatting.RED + hit.getName() + " is ignored ("
+                  + keyName(AimHelper.ignoreKey) + " toggles)");
+         }
+      }
+   }
 
    /**
     * v4.7.0: one tick of target selection through the engine. The host
