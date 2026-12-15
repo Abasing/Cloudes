@@ -404,6 +404,25 @@ public final class McPort implements GamePort {
     }
 
     /**
+     * v4.7.0: the combat read for the watch's early wear-back - the attack
+     * or use key held, or hurtTime fresh on the player (vanilla keeps it
+     * > 0 for half a second after every hit). Mirrors the snapshot's
+     * ticksSinceCombat semantics the packet path uses.
+     */
+    @Override
+    public boolean combatActive() {
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.thePlayer == null || mc.gameSettings == null) return false;
+            return mc.gameSettings.keyBindAttack.isKeyDown()
+                    || mc.gameSettings.keyBindUseItem.isKeyDown()
+                    || mc.thePlayer.hurtTime > 0;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
      * The activatable-block denylist: every 1.8.9 block whose
      * onBlockActivated consumes a right-click instead of letting the use
      * fall through to the held item (the instanceof checks cover the

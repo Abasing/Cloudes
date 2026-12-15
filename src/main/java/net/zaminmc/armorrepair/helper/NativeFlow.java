@@ -155,6 +155,14 @@ public final class NativeFlow implements Runnable {
      */
     private static final long RIGHT_CLICK_HOLD_MS = 40;
 
+    /**
+     * v4.7.0: the watch must run at least this long before the
+     * combat-aware early wear-back may fire (mirrors the packet path's
+     * COMBAT_MIN_WATCH_TICKS - the double send plus a slow server's
+     * repair both fit inside; a calm player keeps the full patience).
+     */
+    private static final long COMBAT_MIN_WATCH_MS = 4000;
+
     public interface Listener {
         /** Called exactly once when the flow ends (executor thread). */
         void onNativeFinished(RepairBrain.NativeResult result);
@@ -175,6 +183,8 @@ public final class NativeFlow implements Runnable {
     private final long startedAt = System.nanoTime();
     private boolean armorMoved;
     private String failReason;
+    /** v4.7.0: the watch ended early because the player was fighting. */
+    private boolean combatEarlyTimeout;
     /**
      * Set when a number-key swap landed on the wrong slot (the player's
      * cursor moved between the verified hover and the key press): the note
@@ -358,6 +368,7 @@ public final class NativeFlow implements Runnable {
                 }
             }
             long deadline = System.currentTimeMillis() + cfg.repairWaitTicks * 50L;
+            long watchStartedAt = System.currentTimeMillis();
             log("info", "EXE flow WATCH: waiting up to " + (cfg.repairWaitTicks / 20.0)
                     + "s for the " + pieceName() + " to be repaired"
                     + (cfg.autoSend ? " (the flow sent the command; a manual macro press"
@@ -376,6 +387,21 @@ public final class NativeFlow implements Runnable {
                 }
                 if (stage.maxDamage > 0 && stage.damage < startDamage) {
                     repaired = true;
+                    break;
+                }
+                // v4.7.0 COMBAT-AWARE EARLY WEAR-BACK: the watch already ran
+                // its safe minimum and the player is fighting while holding
+                // their armor piece - the piece goes back on UNREPAIRED now
+                // (armor on the body beats armor in the hand). Gated on
+                // wearBackOnTimeout - an explicit false is the player's
+                // hold-forever choice.
+                if (cfg.wearBackOnTimeout
+                        && System.currentTimeMillis() - watchStartedAt >= COMBAT_MIN_WATCH_MS
+                        && port.combatActive()) {
+                    combatEarlyTimeout = true;
+                    log("warn", "EXE flow WATCH: the player is fighting and no repair"
+                            + " landed - putting the " + pieceName() + " back on"
+                            + " UNREPAIRED now instead of waiting out the watch");
                     break;
                 }
                 if (System.currentTimeMillis() > deadline) {
@@ -427,7 +453,9 @@ public final class NativeFlow implements Runnable {
                 // body and the staging slot empty (attempted vs confirmed)
                 return result(true, null, note, false, true);
             }
-            String note = "WARN: no repair detected - " + pieceName() + " re-equipped UNREPAIRED ("
+            String note = "WARN: " + (combatEarlyTimeout
+                    ? "you are fighting - " : "no repair detected - ")
+                    + pieceName() + " re-equipped UNREPAIRED ("
                     + pctLeft + "% left) - press the repair key to try again";
             log("warn", "EXE flow DONE: " + note);
             return result(true, null, note, true, true);

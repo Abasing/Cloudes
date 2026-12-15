@@ -95,6 +95,7 @@ public final class HeadlessTest {
         scenarioPacketReject();
         scenarioExeRepairAndWearBack();
         scenarioExeTimeoutWearBack();
+        scenarioExeCombatEarlyWearBack();
         scenarioExeWearBackFallbackOccupiedSpare();
         scenarioExeWearBackFallbackChestCrosshair();
         scenarioExeWearBackFallbackOldHelper();
@@ -110,6 +111,7 @@ public final class HeadlessTest {
         scenarioExePlayerReequips();
         scenarioPacketRepairAndWearBack();
         scenarioPacketTimeout();
+        scenarioPacketCombatEarlyWearBack();
         scenarioBrainSlotGating();
         scenarioPacketFullHotbarRefusal();
         scenarioPacketOccupiedSlotStagesFree();
@@ -1293,6 +1295,42 @@ public final class HeadlessTest {
     }
 
     /**
+     * v4.7.0 COMBAT-AWARE EARLY WEAR-BACK (exe path): the server never
+     * repairs (SILENT) and the player is fighting from the start of the
+     * watch - after the 4 s safe minimum the piece goes back on UNREPAIRED
+     * instead of waiting the full 6 s watch, and the note names the fight.
+     */
+    private static void scenarioExeCombatEarlyWearBack() throws Exception {
+        SimGame game = new SimGame();
+        game.standardBody();
+        game.serverMode = SimGame.ServerMode.SILENT;   // no repair ever lands
+        game.combatActive = true;                      // the player is fighting
+        SimLink link = new SimLink(game);
+        Capture cap = new Capture();
+        RepairBrain brain = brainFull(160, "(?i)(has been repaired)", 8, true, 120, true,
+                0, 600);
+        NativeFlow flow = new NativeFlow(brain, game, link, 0, 8, 0,
+                game.armorView(0), cap, true);
+        long startMs = System.currentTimeMillis();
+        flow.run();
+        long tookMs = System.currentTimeMillis() - startMs;
+        RepairBrain.NativeResult r = cap.result;
+
+        check("exe combat early: success (the flow completed)", r != null && r.success);
+        check("exe combat early: the note names the fight AND the UNREPAIRED state",
+                r != null && r.note != null && r.note.contains("you are fighting")
+                        && r.note.contains("UNREPAIRED"));
+        check("exe combat early: the helmet is back on the body, damage UNTOUCHED",
+                game.slots[5] != null && game.slots[5].id == SimGame.HELMET
+                        && game.slots[5].damage == 200);
+        check("exe combat early: the staging slot is empty", game.slots[44] == null);
+        check("exe combat early: it finished around the 4 s minimum, not the 6 s watch ("
+                + tookMs + " ms)", tookMs < 5600);
+        check("exe combat early: no screen left open", game.screenKind() == GamePort.SCREEN_NONE);
+        game.shutdown();
+    }
+
+    /**
      * v4.6.0 FALLBACK 1 - the fast right-click wear-back sees a SAME-ID
      * spare already in the armor slot (the player put one on during the
      * watch). The right-click equip would be a vanilla NO-OP against it
@@ -1953,6 +1991,77 @@ public final class HeadlessTest {
                 sim.chatKinds.contains("warn")
                         && sim.chatMessages.toString().contains("no repair detected"));
         check("packet timeout: the brain NEVER called sendChat", sim.sentChats.isEmpty());
+    }
+
+    /**
+     * v4.7.0 COMBAT-AWARE EARLY WEAR-BACK (packet path): a player fighting
+     * while the watch runs gets the piece back on UNREPAIRED after the safe
+     * minimum instead of waiting the full patience armorless. Three pins:
+     * the early re-equip itself (fight at tick 100, done long before the
+     * 200-tick deadline), the not-too-soon rule (a fight before the
+     * minimum does NOT fire) and the wearBackOnTimeout=false respect (a
+     * fighting player who chose hold-forever keeps holding).
+     */
+    private static void scenarioPacketCombatEarlyWearBack() {
+        // 1. the fight at tick 100 (>= 80 ticks into the watch) fires early
+        PacketSim sim = new PacketSim();
+        RepairBrain brain = brainFull(160, "(?i)(has been repaired)", 8, true, 200, true, 0, 600);
+        String reason = brain.requestManualRepair(sim.snapshot(), sim, false);
+        check("combat early: flow started", reason == null && brain.isBusy());
+        int idleAtTick = -1;
+        for (int i = 0; i < 200; i++) {
+            sim.ticksSinceCombat = i == 100 ? 0 : Integer.MAX_VALUE;   // one fighting tick
+            brain.tick(sim.snapshot(), sim);
+            if (!brain.isBusy() && idleAtTick < 0) {
+                idleAtTick = i;
+                break;
+            }
+        }
+        check("combat early: the flow ended", idleAtTick >= 0);
+        check("combat early: it ended LONG before the 200-tick deadline (tick "
+                + idleAtTick + ")", idleAtTick > 0 && idleAtTick < 150);
+        check("combat early: the helmet is back on the body UNREPAIRED",
+                sim.armor[3] != null && sim.armor[3].id == SimGame.HELMET
+                        && sim.armor[3].damage == 200);
+        check("combat early: the staging slot is empty", sim.hotbar[8].id == -1);
+        check("combat early: the held slot was restored", sim.currentItem == 0);
+        check("combat early: the warning names the fight",
+                sim.chatKinds.contains("warn")
+                        && sim.chatMessages.toString().contains("you are fighting")
+                        && sim.chatMessages.toString().contains("UNREPAIRED"));
+        check("combat early: no command was ever sent", sim.sentChats.isEmpty());
+
+        // 2. a fight BEFORE the 80-tick minimum must not fire - the watch
+        //    keeps its full patience and ends as a plain timeout
+        PacketSim sim2 = new PacketSim();
+        RepairBrain brain2 = brainFull(160, "(?i)(has been repaired)", 8, true, 200, true, 0, 600);
+        brain2.requestManualRepair(sim2.snapshot(), sim2, false);
+        for (int i = 0; i < 300; i++) {
+            sim2.ticksSinceCombat = i == 20 ? 0 : Integer.MAX_VALUE;  // too early
+            brain2.tick(sim2.snapshot(), sim2);
+        }
+        check("combat early: a fight before the minimum does NOT fire early",
+                !brain2.isBusy()
+                        && sim2.chatMessages.toString().contains("no repair detected")
+                        && !sim2.chatMessages.toString().contains("you are fighting"));
+        check("combat early: the too-early fight still ends armored",
+                sim2.armor[3] != null && sim2.armor[3].id == SimGame.HELMET
+                        && sim2.armor[3].damage == 200);
+
+        // 3. wearBackOnTimeout=false is the player's hold-forever choice -
+        //    even a fight keeps the piece in the hand
+        PacketSim sim3 = new PacketSim();
+        RepairBrain brain3 = brainFull(160, "(?i)(has been repaired)", 8, true, 200, false, 0, 600);
+        brain3.requestManualRepair(sim3.snapshot(), sim3, false);
+        for (int i = 0; i < 300; i++) {
+            sim3.ticksSinceCombat = i == 100 ? 0 : Integer.MAX_VALUE;
+            brain3.tick(sim3.snapshot(), sim3);
+        }
+        check("combat early: wearBackOnTimeout=false keeps holding through the fight",
+                !brain3.isBusy()
+                        && sim3.armor[3].id == -1
+                        && sim3.hotbar[8].id == SimGame.HELMET
+                        && sim3.chatMessages.toString().contains("HELD"));
     }
 
     /**

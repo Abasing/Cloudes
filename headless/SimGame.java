@@ -163,6 +163,9 @@ final class SimGame implements GamePort {
     int screen = SCREEN_NONE;
     String chatField = "";
     volatile boolean playerAlive = true;
+    /** v4.7.0: the combat read for the watch's early wear-back (the test
+     *  drives it - attack/use held or fresh damage in the real client). */
+    volatile boolean combatActive = false;
     /** v4.4.4: LWJGL's keyboard state for the modifier keys - the pump
      *  updates it on control-VK down/up messages, exactly what
      *  GuiScreen.isCtrlKeyDown() reads in the vanilla client. */
@@ -955,6 +958,12 @@ final class SimGame implements GamePort {
         return !crosshairHitsEntity && !crosshairHitsChest;
     }
 
+    /** v4.7.0: the combat flag the early wear-back reads (test-driven). */
+    @Override
+    public boolean combatActive() {
+        return combatActive;
+    }
+
     // ------------------------------------------------------------- helpers
 
     /** Standard test body: full armor (mixed damage), sword, potion, junk. */
@@ -982,6 +991,7 @@ final class SimGame implements GamePort {
         crosshairHitsEntity = false;
         crosshairHitsChest = false;
         blockRightClickEquip = false;
+        combatActive = false;
         for (int b = 0; b < mouseButtons.length; b++) mouseButtons[b] = false;
         for (int b = 0; b < hotbarKeyMouseBound.length; b++) hotbarKeyMouseBound[b] = false;
         serverMode = ServerMode.REPAIR_HELD;

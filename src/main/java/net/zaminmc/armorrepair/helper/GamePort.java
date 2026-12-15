@@ -145,4 +145,15 @@ public interface GamePort {
      * the exe; a false answer sends the flow to the inventory swap.
      */
     boolean crosshairSafeForUse();
+
+    /**
+     * v4.7.0: true while the player is in combat RIGHT NOW - the attack or
+     * use key is held, or the player took damage within the last half
+     * second (hurtTime). The wear-back watch uses this for the
+     * combat-aware early re-equip: after its safe minimum a fighting
+     * player gets the armor back on unrepaired instead of waiting the
+     * full patience armorless. A read of vanilla keybind/hurt state, one
+     * frame old at worst.
+     */
+    boolean combatActive();
 }

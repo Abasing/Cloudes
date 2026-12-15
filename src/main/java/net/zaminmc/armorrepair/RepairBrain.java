@@ -725,6 +725,8 @@ public final class RepairBrain {
     private long watchDeadline;
     /** How the watch ended: "repaired", "timeout", "player", "gone" or null. */
     private String outcome;
+    /** v4.7.0: the timeout was the combat-aware early wear-back. */
+    private boolean combatEarlyTimeout;
 
     // ---- v4.5.0 manual-mode profiling (watch-phase bookkeeping) -------------
     /** flowTick the watch started (the delay samples measure from here). */
@@ -1669,6 +1671,7 @@ public final class RepairBrain {
         this.watchStartDamage = 0;
         this.watchDeadline = 0;
         this.outcome = null;
+        this.combatEarlyTimeout = false;
         this.armorMoved = false;
         this.heldChanged = false;
         this.rollback = false;
@@ -1887,6 +1890,32 @@ public final class RepairBrain {
             waitUntil = flowTicks + delay(cfg.settleTicks);
             return;
         }
+        // v4.7.0 COMBAT-AWARE EARLY WEAR-BACK: the watch already ran its
+        // safe minimum (the double send + a slow server's repair both fit
+        // inside it) and the player is fighting while holding their armor
+        // piece - every further tick armorless raises the chance the fight
+        // ends badly. The piece goes back on UNREPAIRED now (armor on the
+        // body beats armor in the hand); a calm player keeps the full
+        // patience. Gated on wearBackOnTimeout - an explicit false is the
+        // player's hold-forever choice.
+        if (cfg.wearBackOnTimeout
+                && flowTicks - watchStartFlowTick >= COMBAT_MIN_WATCH_TICKS
+                && s.ticksSinceCombat == 0) {
+            disarmReplay();
+            if (replaysSentThisWatch > 0 && profile != null) {
+                profile.noteReplayResult(false); // the mimicry did not repair
+            }
+            outcome = "timeout";
+            combatEarlyTimeout = true;
+            out.log("warn", "combat wear-back: the player is fighting and no repair "
+                    + "landed within " + (flowTicks - watchStartFlowTick)
+                    + " ticks - re-equipping the " + PIECE_NAMES[armorIndex]
+                    + " UNREPAIRED (" + pct(stage) + "% left)");
+            state = S_RESTORE;
+            step = 0;
+            waitUntil = flowTicks + delay(cfg.settleTicks);
+            return;
+        }
         if (flowTicks >= watchDeadline) {
             disarmReplay();
             if (replaysSentThisWatch > 0 && profile != null) {
@@ -2075,6 +2104,14 @@ public final class RepairBrain {
      * the gap out.
      */
     public static final int SEND_GAP_TICKS = 15;
+
+    /**
+     * v4.7.0: the watch must run at least this long before the
+     * combat-aware early wear-back may fire (4 s - the double send plus a
+     * slow server's repair both fit inside; the full repairWaitTicks
+     * patience stays for a calm player).
+     */
+    public static final int COMBAT_MIN_WATCH_TICKS = 80;
 
     /**
      * v4.4.5: a CONFIRMED repaired re-equip (the piece verified back on the
@@ -2435,11 +2472,15 @@ public final class RepairBrain {
                     + dur + " ticks: the " + PIECE_NAMES[armorIndex]
                     + " is still in hotbar slot " + (hotbarE + 1) + " ===");
         } else if ("timeout".equals(outcome)) {
-            out.chatLine("warn", "no repair detected - " + PIECE_NAMES[armorIndex]
-                    + " re-equipped UNREPAIRED (" + pct(pieceNow) + "% left) - press the "
-                    + "repair key to try again");
-            out.log("warn", "=== repair TIMED OUT: " + PIECE_NAMES[armorIndex]
-                    + " re-equipped unrepaired after " + dur + " ticks ===");
+            out.chatLine("warn", (combatEarlyTimeout
+                    ? "you are fighting - "
+                    : "no repair detected - ")
+                    + PIECE_NAMES[armorIndex] + " re-equipped UNREPAIRED ("
+                    + pct(pieceNow) + "% left) - press the repair key to try again");
+            out.log("warn", "=== repair " + (combatEarlyTimeout
+                    ? "TIMED OUT (combat wear-back)" : "TIMED OUT") + ": "
+                    + PIECE_NAMES[armorIndex] + " re-equipped unrepaired after "
+                    + dur + " ticks ===");
         } else if ("player".equals(outcome)) {
             // v4.3.1: the player did it themselves - they know; console only
             out.log("info", "=== flow DONE: the player re-equipped the "
