@@ -9,6 +9,7 @@ import java.util.List;
 import net.zaminmc.armorrepair.ConfigBackup;
 import net.zaminmc.armorrepair.ManualProfile;
 import net.zaminmc.armorrepair.RepairBrain;
+import net.zaminmc.armorrepair.aim.TargetEngine;
 import net.zaminmc.armorrepair.bow.BowHelper;
 import net.zaminmc.armorrepair.bow.BowPort;
 
@@ -143,6 +144,7 @@ public final class HeadlessTest {
         scenarioRecoveryForeignOccupant();
         scenarioInventoryClosedGuarantee();
         scenarioConfigBackup();
+        scenarioTargetEngine();
 
         System.out.println();
         for (String f : failureLines) {
@@ -3145,6 +3147,161 @@ public final class HeadlessTest {
             if (!ok) return false;
         }
         return true;
+    }
+
+    // ==================================================================
+    // v4.7.0 TARGET PERSISTENCE - the pure TargetEngine, the exact class
+    // the AimAssistHandler runs, against deterministic candidate sets.
+    // ==================================================================
+
+    /** One engine candidate with a name token (readable failures). */
+    private static TargetEngine.Candidate cand(String name, double distance,
+                                               double yawDiff, boolean visible) {
+        return new TargetEngine.Candidate(name, distance, yawDiff, 0.0, visible);
+    }
+
+    private static java.util.List<TargetEngine.Candidate> cands(TargetEngine.Candidate... cs) {
+        return java.util.Arrays.asList(cs);
+    }
+
+    private static void scenarioTargetEngine() {
+        System.out.println("\n-- target engine (v4.7.0 target persistence) --");
+        // fov 90 -> strict half-cone 45, retention half-cone 45*1.25+10
+        double fov = 90.0;
+        double range = 4.0;
+
+        // 1. plain acquisition: the closest visible candidate in cone wins
+        TargetEngine e = new TargetEngine();
+        TargetEngine.Decision d = e.update(cands(
+                cand("far", 3.8, 30, true), cand("near", 2.0, 20, true)), range, fov);
+        check("engine: acquires the closest visible candidate",
+                d.target == "near" && d.aim);
+
+        // 2. retention: a marginally closer newcomer does NOT steal the lock
+        d = e.update(cands(cand("near", 2.0, 20, true), cand("newcomer", 1.9, 25, true)),
+                range, fov);
+        check("engine: a marginally closer newcomer is ignored (stability)",
+                d.target == "near");
+        // and the lead keeps trading without a switch
+        for (int i = 0; i < 6; i++) {
+            boolean nearCloser = i % 2 == 0;
+            d = e.update(cands(
+                    cand("near", nearCloser ? 1.9 : 2.1, 20, true),
+                    cand("newcomer", nearCloser ? 2.1 : 1.9, 25, true)), range, fov);
+            if (d.target != "near") break;
+        }
+        check("engine: the lock survives repeated distance flips",
+                d.target == "near");
+
+        // 3. meaningful switch: a newcomer at <= 70% of the distance takes over
+        d = e.update(cands(cand("near", 2.0, 20, true), cand("face", 1.3, 10, true)),
+                range, fov);
+        check("engine: a meaningfully closer newcomer takes over",
+                d.target == "face");
+        // and the old target being marginally closer again does not win back
+        d = e.update(cands(cand("near", 1.2, 20, true), cand("face", 1.3, 10, true)),
+                range, fov);
+        check("engine: the new lock is not traded back",
+                d.target == "face");
+
+        // 4. range retention margin: beyond the strict range but inside
+        //    range*1.25 the lock holds; beyond the margin it drops
+        e = new TargetEngine();
+        d = e.update(cands(cand("a", 3.0, 20, true)), range, fov);
+        d = e.update(cands(cand("a", 4.5, 20, true)), range, fov);
+        check("engine: the lock holds inside the retention range margin",
+                d.target == "a" && d.aim);
+        d = e.update(cands(cand("a", 5.2, 20, true)), range, fov);
+        check("engine: beyond the retention margin the target is released",
+                d.target == null);
+
+        // 5. cone retention margin: just outside the strict cone stays
+        //    locked; deep outside the margin drops
+        e = new TargetEngine();
+        d = e.update(cands(cand("a", 3.0, 40, true)), range, fov);
+        d = e.update(cands(cand("a", 3.0, 55, true)), range, fov);
+        check("engine: the lock holds just outside the strict cone",
+                d.target == "a");
+        d = e.update(cands(cand("a", 3.0, 80, true)), range, fov);
+        check("engine: far outside the cone margin the target is released",
+                d.target == null);
+
+        // 6. line-of-sight grace: a just-obstructed target is KEPT with the
+        //    camera frozen (aim=false, never tracked through the wall),
+        //    and the grace expiring releases it
+        e = new TargetEngine();
+        d = e.update(cands(cand("a", 3.0, 20, true)), range, fov);
+        d = e.update(cands(cand("a", 3.0, 20, false)), range, fov);
+        check("engine: an obstructed target is kept but NOT aimed at (freeze)",
+                d.target == "a" && !d.aim);
+        for (int i = 0; i < 8; i++) {
+            d = e.update(cands(cand("a", 3.0, 20, false)), range, fov);
+        }
+        check("engine: the freeze holds through the grace window",
+                d.target == "a" && !d.aim);
+        d = e.update(cands(cand("a", 3.0, 20, false)), range, fov);
+        d = e.update(cands(cand("a", 3.0, 20, false)), range, fov);
+        check("engine: the grace expiring releases the obstructed target",
+                d.target == null);
+        // sight returning inside the grace resumes aiming
+        e = new TargetEngine();
+        e.update(cands(cand("a", 3.0, 20, true)), range, fov);
+        e.update(cands(cand("a", 3.0, 20, false)), range, fov);
+        d = e.update(cands(cand("a", 3.0, 20, true)), range, fov);
+        check("engine: sight returning inside the grace resumes the aim",
+                d.target == "a" && d.aim);
+
+        // 7. blocked incumbent vs newcomer: while the incumbent is unseen,
+        //    a newcomer must at least match its distance to take over
+        e = new TargetEngine();
+        e.update(cands(cand("a", 3.0, 20, true)), range, fov);
+        d = e.update(cands(cand("a", 3.0, 20, false), cand("far-new", 3.2, 15, true)),
+                range, fov);
+        check("engine: an unseen incumbent keeps the slot against a farther newcomer",
+                d.target == "a" && !d.aim);
+        d = e.update(cands(cand("a", 3.0, 20, false), cand("near-new", 2.5, 15, true)),
+                range, fov);
+        check("engine: an as-close visible newcomer takes over the frozen slot",
+                d.target == "near-new" && d.aim);
+
+        // 8. an unseen candidate is never ACQUIRED
+        e = new TargetEngine();
+        d = e.update(cands(cand("ghost", 2.0, 10, false)), range, fov);
+        check("engine: an unseen candidate is never acquired",
+                d.target == null);
+
+        // 9. the target vanishing from the candidate list (dead, ignored,
+        //    toggled off) drops the lock the same tick - no grace
+        e = new TargetEngine();
+        d = e.update(cands(cand("a", 3.0, 20, true), cand("b", 3.4, 30, true)),
+                range, fov);
+        check("engine: sanity - a was acquired", d.target == "a");
+        d = e.update(cands(cand("b", 3.4, 30, true)), range, fov);
+        check("engine: a vanished target drops instantly and b is acquired",
+                d.target == "b" && d.aim);
+
+        // 10. reset clears everything (suppression / world change)
+        e.reset();
+        d = e.update(cands(cand("a", 3.0, 20, true)), range, fov);
+        check("engine: reset clears the lock", d.target == "a"); // re-acquired fresh
+        e.reset();
+        check("engine: reset clears the token", e.currentTarget() == null);
+
+        // 11. out-of-cone candidates are never acquired even when closest
+        e = new TargetEngine();
+        d = e.update(cands(cand("behind", 1.0, 80, true), cand("front", 3.5, 10, true)),
+                range, fov);
+        check("engine: an out-of-cone candidate is never acquired",
+                d.target == "front");
+
+        // 12. retention can hold a target that left the strict cone while
+        //     nothing else is visible; a strict candidate appearing then
+        //     switches only per the meaningful-switch bar
+        e = new TargetEngine();
+        e.update(cands(cand("a", 3.0, 20, true)), range, fov);
+        d = e.update(cands(cand("a", 3.0, 44, true)), range, fov);
+        check("engine: the lock holds at the strict cone edge",
+                d.target == "a");
     }
 
     // ------------------------------------------------------------- plumbing

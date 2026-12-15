@@ -1,7 +1,11 @@
 package net.zaminmc.armorrepair.aim;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetHandlerPlayClient;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.monster.EntityMob;
@@ -16,95 +20,154 @@ import net.minecraftforge.fml.common.gameevent.TickEvent.Phase;
 import net.zaminmc.armorrepair.helper.FlowInputLock;
 
 /**
- * The original aim-assist tick handler - with two additions on top of the
- * original logic: players on the ignore list
- * ({@code /aimhelper add|remove <player-name>}) are never targeted (v4.4.0),
- * and the assist only runs with NO screen open (v4.4.1) - inventory, chests
- * and every other container menu included. A camera rotation behind an open
- * GUI happens invisibly in the container view and visibly wrong in third
- * person; vanilla gates its own keybinds the same way. v4.4.6: the assist
- * also stands down while the repair flow's input lock holds the player - a
- * rotating camera and a moving-armor flow would fight for the mouse.
- * v4.6.1: the targeting requires a clear line of sight - the vanilla client
- * ray trace from the player's eyes to the target's; any block in between
- * (a wall, a floor) hides the target, so the assist never tracks anyone
- * through walls. v4.6.2: only real players and hostile mobs are ever
- * targeted - villagers, animals and the player-shaped server NPCs (lobby
- * dummies, shopkeepers) that pass the old instanceof check are filtered
- * out, and the mobs/players toggles now include their type instead of
- * restricting it (both off used to target EVERYTHING living).
+ * The aim-assist tick handler. The acquisition filters are the original
+ * ones: players on the ignore list ({@code /aimhelper add|remove <name>})
+ * are never targeted (v4.4.0), the assist only runs with NO screen open
+ * (v4.4.1), it stands down while the repair flow's input lock holds the
+ * player (v4.4.6), targeting requires a clear line of sight (v4.6.1) and
+ * only real players and hostile mobs are ever eligible (v4.6.2 -
+ * villagers, animals and the player-shaped server NPCs are filtered out).
+ *
+ * v4.7.0: the per-tick "closest wins, nothing remembered" selection is
+ * replaced by the pure {@link TargetEngine} - the current target is KEPT
+ * while it stays valid (retention margins, a short line-of-sight grace
+ * with the camera frozen), and a switch only happens for a meaningful
+ * reason (a newcomer at most 70% of the current distance, or the current
+ * target lost). Two players a fraction of a block apart no longer trade
+ * the camera back and forth; the assist holds the target the player is
+ * actually fighting. The engine state is reset whenever the world or the
+ * player object changes (a retained entity must never outlive its world)
+ * and whenever the assist is toggled off.
  */
 public class AimAssistHandler {
    private final Minecraft mc = Minecraft.getMinecraft();
+   private final TargetEngine engine = new TargetEngine();
+   /** The engine's current target as an Entity (null when none). */
    private Entity target = null;
+   /** The world/player pair the engine state belongs to (reset on change). */
+   private Object lastWorldKey;
+   /** True while the retained target's line of sight is blocked (grace). */
+   private boolean targetFrozen;
 
    @SubscribeEvent
    public void onClientTick(ClientTickEvent event) {
-      if (event.phase == Phase.END) {
-         if (this.mc.theWorld != null && this.mc.thePlayer != null) {
-            // v4.6.3: one chat line when the load migrated a pre-4.6.2
-            // config to the new targeting (both-off -> players-only)
-            if (AimAssistConfig.consumeTargetingNotice()) {
-               this.mc.thePlayer.addChatMessage(new ChatComponentText(
-                     EnumChatFormatting.AQUA + "[AR] " + EnumChatFormatting.WHITE
-                     + "AimHelper targeting updated: players only now - villagers"
-                     + " and NPCs are never targeted. Press H to adjust."));
-            }
-            if (AimHelper.aimAssistEnabled) {
-               if (this.mc.currentScreen != null) {
-                  return;
-               }
-               if (FlowInputLock.isActive()) {
-                  return; // the repair flow owns the input while it grabs armor
-               }
-               if (this.mc.gameSettings.keyBindAttack.isKeyDown()
-                     || !AimHelper.config.requireClick) {
-                  this.findTarget();
-                  if (this.target != null) {
-                     this.aimAtTarget();
-                  }
-               }
-            }
+      if (event.phase != Phase.END) {
+         return;
+      }
+      Minecraft mc = this.mc;
+      if (mc.theWorld == null || mc.thePlayer == null) {
+         return;
+      }
+      // v4.6.3: one chat line when the load migrated a pre-4.6.2
+      // config to the new targeting (both-off -> players-only)
+      if (AimAssistConfig.consumeTargetingNotice()) {
+         mc.thePlayer.addChatMessage(new ChatComponentText(
+               EnumChatFormatting.AQUA + "[AR] " + EnumChatFormatting.WHITE
+               + "AimHelper targeting updated: players only now - villagers"
+               + " and NPCs are never targeted. Press H to adjust."));
+      }
+      // v4.7.0: a retained target must never outlive its world - respawn
+      // and dimension changes hand out new world/player/entity objects, so
+      // the engine state resets the moment either identity changes
+      Object worldKey = mc.theWorld;
+      if (worldKey != this.lastWorldKey || mc.thePlayer != this.lastPlayer) {
+         this.lastWorldKey = worldKey;
+         this.lastPlayer = mc.thePlayer;
+         this.engine.reset();
+         this.target = null;
+         this.targetFrozen = false;
+      }
+      if (!AimHelper.aimAssistEnabled) {
+         if (this.target != null) {
+            this.engine.reset();
+            this.target = null;
          }
+         return;
+      }
+      if (mc.currentScreen != null) {
+         return;   // no screen - like every other keybind (v4.4.1)
+      }
+      if (FlowInputLock.isActive()) {
+         return;   // the repair flow owns the input while it grabs armor
+      }
+      this.selectTarget();
+      boolean attacking = mc.gameSettings.keyBindAttack.isKeyDown();
+      if (this.target != null && !this.targetFrozen
+            && (attacking || !AimHelper.config.requireClick)) {
+         this.aimAtTarget();
       }
    }
 
-   private void findTarget() {
-      this.target = null;
-      double closestDistance = AimHelper.config.maxDistance;
+   /** The player the engine state was built for (world-change reset). */
+   private EntityPlayerSP lastPlayer;
+
+   /**
+    * v4.7.0: one tick of target selection through the engine. The host
+    * only computes the line-of-sight ray for the candidates that can
+    * actually matter this tick - a strict-cone/range candidate (a possible
+    * acquisition or the meaningful-switch check) or the currently retained
+    * target (its retention check) - so a crowd outside the cone never pays
+    * a ray each.
+    */
+   private void selectTarget() {
+      double maxDistance = AimHelper.config.maxDistance;
+      double halfCone = AimHelper.config.fov / 2.0;
+      List<TargetEngine.Candidate> candidates =
+            new ArrayList<TargetEngine.Candidate>();
+      Object current = this.engine.currentTarget();
 
       for (Entity entity : this.mc.theWorld.loadedEntityList) {
-         if (entity != this.mc.thePlayer && entity instanceof EntityLivingBase) {
-            EntityLivingBase living = (EntityLivingBase)entity;
-            boolean realPlayer = living instanceof EntityPlayer
-                  && !this.isNpc((EntityPlayer)living);
-            boolean hostileMob = living instanceof EntityMob;
-            if (!living.isDead
-               && ((AimHelper.config.onlyPlayers && realPlayer)
-                  || (AimHelper.config.onlyMobs && hostileMob))
-               && !(realPlayer
-                  && AimHelper.config.isIgnored(((EntityPlayer)living).getName()))) {
-               double distance = this.mc.thePlayer.getDistanceToEntity(entity);
-               if (!(distance > AimHelper.config.maxDistance) && this.isInFOV(entity)
-                     && distance < closestDistance && this.canSee(living)) {
-                  closestDistance = distance;
-                  this.target = entity;
-               }
-            }
+         if (entity == this.mc.thePlayer || !(entity instanceof EntityLivingBase)) {
+            continue;
          }
+         EntityLivingBase living = (EntityLivingBase) entity;
+         boolean realPlayer = living instanceof EntityPlayer
+               && !this.isNpc((EntityPlayer) living);
+         boolean hostileMob = living instanceof EntityMob;
+         if (living.isDead
+               || !((AimHelper.config.onlyPlayers && realPlayer)
+                     || (AimHelper.config.onlyMobs && hostileMob))
+               || (realPlayer
+                     && AimHelper.config.isIgnored(((EntityPlayer) living).getName()))) {
+            continue;   // never eligible: dead, wrong type or ignored
+         }
+         double distance = this.mc.thePlayer.getDistanceToEntity(entity);
+         if (distance > maxDistance * TargetEngine.RANGE_MARGIN) {
+            continue;   // beyond even the retention margin - cannot matter
+         }
+         double[] cone = this.coneDiff(living);
+         boolean strict = distance <= maxDistance
+               && cone[0] <= halfCone && cone[1] <= halfCone;
+         boolean isCurrent = entity == current;
+         if (!strict && !isCurrent) {
+            continue;   // outside the strict cone and not retained - skip
+         }
+         // the ray runs only for candidates that can matter (see above)
+         boolean visible = this.canSee(living);
+         candidates.add(new TargetEngine.Candidate(entity, distance,
+               cone[0], cone[1], visible));
       }
+
+      TargetEngine.Decision decision = this.engine.update(candidates,
+            maxDistance, AimHelper.config.fov);
+      this.target = (Entity) decision.target;
+      this.targetFrozen = this.target != null && !decision.aim;
    }
 
-   private boolean isInFOV(Entity entity) {
-      double deltaX = entity.posX - this.mc.thePlayer.posX;
-      double deltaZ = entity.posZ - this.mc.thePlayer.posZ;
-      double deltaY = entity.posY + entity.getEyeHeight() - (this.mc.thePlayer.posY + this.mc.thePlayer.getEyeHeight());
+   /** Absolute (yaw, pitch) difference to the entity's eye, in degrees. */
+   private double[] coneDiff(EntityLivingBase living) {
+      double deltaX = living.posX - this.mc.thePlayer.posX;
+      double deltaZ = living.posZ - this.mc.thePlayer.posZ;
+      double deltaY = living.posY + living.getEyeHeight()
+            - (this.mc.thePlayer.posY + this.mc.thePlayer.getEyeHeight());
       double distance = Math.sqrt(deltaX * deltaX + deltaZ * deltaZ);
       double yaw = Math.toDegrees(Math.atan2(-deltaX, deltaZ));
       double pitch = Math.toDegrees(Math.atan2(-deltaY, distance));
-      double yawDiff = Math.abs(MathHelper.wrapAngleTo180_float(this.mc.thePlayer.rotationYaw - (float)yaw));
-      double pitchDiff = Math.abs(MathHelper.wrapAngleTo180_float(this.mc.thePlayer.rotationPitch - (float)pitch));
-      return yawDiff <= AimHelper.config.fov / 2.0F && pitchDiff <= AimHelper.config.fov / 2.0F;
+      double yawDiff = Math.abs(MathHelper.wrapAngleTo180_float(
+            this.mc.thePlayer.rotationYaw - (float) yaw));
+      double pitchDiff = Math.abs(MathHelper.wrapAngleTo180_float(
+            this.mc.thePlayer.rotationPitch - (float) pitch));
+      return new double[]{yawDiff, pitchDiff};
    }
 
    private boolean canSee(EntityLivingBase living) {
