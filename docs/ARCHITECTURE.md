@@ -77,7 +77,10 @@ server (the test rig feeds it protocol-level snapshots).
 States: `IDLE -> MOVE -> VERIFY_MOVE -> RESTORE -> IDLE`, plus `PAUSED`
 (a foreign container is open - the flow waits, up to 60 s), `NATIVE`
 (an exe flow is running; the brain only guards a 120 s cap), `WATCH` (the
-piece is held, the synced durability is polled), `SEND` (semi/full: the
+piece is held, the synced durability is polled; since 4.7.0 the watch is
+combat-aware - after an 80-tick safe minimum a player who is attacking,
+using an item or freshly hurt gets the piece re-equipped UNREPAIRED
+instead of waiting out the full `repairWaitTicks`), `SEND` (semi/full: the
 repair command goes out, twice), `BOTTLE`/`DROP` (the empty-bottle op,
 packet and exe) and `RECOVERY` (the sweep re-equipping a stranded piece).
 
@@ -139,19 +142,29 @@ jar AND exactly the code the headless test verifies. Phases:
   changed command aborts the flow unconfirmed, and a mouse-bound macro
   key sends directly instead of stalling the flow.
 - **C - confirm**: poll the server reply queue (success regex / permission
-  denial / failure markers) and the synced durability; timeout = rollback.
+  denial / failure markers) and the synced durability; timeout = rollback
+  (since 4.7.0 an early wear-back breaks the poll after 4 s when
+  `GamePort.combatActive()` - attack/use held or fresh hurtTime - so a
+  fighting player is never left armorless for the whole patience).
 - **D - restore (v4.6.0 right-click wear-back)**: the piece is selected in
   the staging slot (digit key) and the helper presses and releases the
   REAL right mouse button (MBTN) - vanilla ItemArmor.onItemRightClick
   equips onto the empty armor slot, no inventory screen at all. The fast
   path only runs in-game, only onto an EMPTY armor slot and only over a
   safe crosshair (an entity or an activatable block would consume the
-  click - `GamePort.crosshairSafeForUse` reads the ray); one retry with a
+  click - `GamePort.crosshairSafeForUse` reads the ray); since 4.7.0 the
+  AimAssist is FROZEN for the whole crosshair-check-to-click window
+  (`NativeFlow.isAimFrozen()`), so the assist can never rotate the camera
+  between the check and the click and sabotage the fast path into the
+  fallback; one retry with a
   full re-check, and on any refusal or failed verification the verified
   inventory swap (below) carries the restore from the same clean state.
 - **D (fallback) - inventory restore**: the same verified swap, reversed;
   one re-press retry if the digit goes missing.
-- **E - finish**: the previously held slot is selected again; the outcome
+- **E - finish**: the previously held slot is selected again - but only
+  when the player never moved off it during the watch (4.7.0: their
+  mid-watch choice wins; the wear-back that must re-select the piece
+  remembers the choice and restores THAT); the outcome
   line is derived from the synced view, never from what was attempted.
 
 Every exit path funnels through `cleanupQuietly()`: guard down, cursor

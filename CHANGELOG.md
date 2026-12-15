@@ -3,6 +3,102 @@
 All notable changes to ArmorRepair are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) with a version per release.
 
+## [4.7.0]
+
+The SkyPvP report release: five live-gameplay problems (armorless seconds
+while fighting, the assist dragging the camera through a crowded spawn,
+target flip-flopping in group fights, ignore-list management that needs a
+typed command mid-combat, and the flow fighting the player's own hotbar
+choice) traced to their root causes and fixed.
+
+### Fixed
+
+- **the wear-back wait no longer keeps you armorless while you fight**: the
+  watch's full patience (default 10 s) applied even when you were actively
+  swinging or taking hits with the piece in your hand - every further tick
+  raised the chance of losing the fight you were in. After a 4 s safe
+  minimum (the double send plus a slow server's repair both fit inside it),
+  a player who is attacking or freshly hurt gets the piece re-equipped
+  UNREPAIRED right away - armor on the body beats armor in the hand - and
+  the chat line names the fight so the early re-equip never masquerades as
+  a completed repair. A calm player keeps the full patience;
+  `wearBackOnTimeout: false` stays the explicit hold-forever choice and is
+  never overridden. Both input modes, same thresholds.
+- **the flow no longer yanks you off your own hotbar choice**: the restore
+  of the pre-flow held slot fired even when you had scrolled somewhere
+  else during the watch - seconds of fighting - so the flow pulled you off
+  your pearls back onto the old slot. The restore now only runs while the
+  staging slot is still the held one, and the exe wear-back (which must
+  re-select the piece for the equip) remembers the choice you made
+  mid-watch and puts THAT back.
+- **a flow that dies mid-watch no longer strands the staged piece**: a
+  death or world change used to abort with a log line - and the piece sat
+  in the hotbar through the respawn. The abort now enqueues the recovery
+  sweep: after the respawn the piece goes back on by itself. The sweep
+  re-verifies everything against the live inventory before it clicks, so a
+  death that dropped the inventory clears the record silently instead of
+  clicking at ghosts.
+- **the aim assist no longer fights you through a crowded spawn**: the only
+  off-switch was the persisted G toggle - disabling it to run through
+  spawn and forgetting to re-arm it cost real fights. A new hold-to-pause
+  key (default **V**, rebindable) suspends the assist for exactly as long
+  as it is held: it lets go of the camera the moment it goes down and
+  everything (lock included) is back the moment it comes up - releasing is
+  the whole restore, so there is nothing to forget. The pause is shown in
+  the HUD, and a dead pause key can never leave the assist off.
+- **the assist no longer switches targets every few ticks in a group
+  fight**: the target was re-picked from scratch every client tick - the
+  closest eligible entity won, nothing was remembered - so two players a
+  fraction of a block apart swapped the "closest" lead back and forth and
+  the camera followed, actively fighting your intention. A pure
+  target-persistence engine (the RepairBrain discipline: Minecraft-free,
+  fully headless-tested) now holds the current target while it stays a
+  valid one: retention works inside a 1.25x margin around the acquire
+  limits (a cone-edge target no longer flips in and out), a JUST-obscured
+  target is kept for a 10-tick grace while the camera FREEZES instead of
+  snapping to whoever happens to be visible (the 4.6.1 through-walls fix
+  is untouched - a blocked target is never aimed at), and a newcomer only
+  takes over when meaningfully better (at most 70% of the current
+  distance, or at least as close when the current one is unseen). A target
+  that turns ignored is dropped the same tick - that is your explicit
+  instruction - and the lock resets on world change and respawn.
+- **the aim assist stays out of the wear-back's click window**: the assist
+  could rotate the camera between the wear-back's crosshair check and its
+  right-click - sabotaging the fast equip path (the click hit whatever the
+  assist had turned you toward) into the slow fallback. The assist now
+  freezes for the duration of that click window - the same freeze it uses
+  for a blocked line of sight - and resumes the instant the click lands.
+- **ignore-list management no longer needs typing**: removing an ally you
+  had ignored (so the assist can target them now that they turned on you)
+  required the full `/aimhelper remove <name>` mid-fight - impractical
+  under pressure. The new ignore key (default **B**, rebindable) toggles
+  the player under your crosshair on and off the list, works whether the
+  assist is on or off, one chat line confirms the flip, and the HUD shows
+  the ignored marker while you point at them. The commands, the persisted
+  list and the config format are unchanged.
+
+### Added
+
+- **a HUD indicator for the assist** (top right): the hold-to-pause marker
+  while the key is held, the current lock's name (with a "blocked" marker
+  during the LOS grace freeze) while tracking, and the ignored marker under
+  the crosshair. The assist's state is always visible, never a guess.
+- **per-stage timings for every repair flow** in the client debug log: one
+  line per flow (packet mode: grab / send / watch / restore in ticks; exe
+  mode: every real-input stage in milliseconds, gap-verified). The
+  where-did-the-time-go question is now answered by the log itself - the
+  diagnosis that produced this release's fixes runs on every install.
+
+### Changed
+
+- the headless suite grew to 680 checks: the target engine's retention,
+  grace-freeze and meaningful-switch bars (acquire, retention margins, LOS
+  grace expiry, the 70% switch bar, ignore-drops-same-tick, world-change
+  reset), the hold-to-pause gate, the crosshair ignore toggle, the HUD
+  lines, the combat-aware early wear-back (both modes), the held-choice
+  respect (both wear-back paths), the death-mid-watch recovery enqueue and
+  the aim freeze during the wear-back click window are all pinned.
+
 ## [4.6.4]
 
 ### Fixed
