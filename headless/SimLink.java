@@ -211,4 +211,17 @@ final class SimLink implements HelperLink {
         sent.add("mouseButton " + button + " " + (down ? "down" : "up"));
         pump.postMouseButton(button, down);
     }
+
+    /**
+     * 5.0.0: the aim assist's external path (MLOOK). The exe-flow engine
+     * never sends it (the assist lives in the tick handler), so the fake
+     * exe only records it; the conversion math itself is covered by the
+     * AimMouseMath checks in HeadlessTest.
+     */
+    @Override
+    public void mouseMoveRelative(int dx, int dy) throws Failure {
+        gate();
+        commandCount++;
+        sent.add("MLOOK " + dx + " " + dy);
+    }
 }

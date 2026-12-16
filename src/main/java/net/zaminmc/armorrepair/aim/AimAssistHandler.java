@@ -328,15 +328,73 @@ public class AimAssistHandler {
             yawDiff *= smoothFactor;
             pitchDiff *= smoothFactor;
          }
+         float yawDelta = yawDiff * strength * horizontalStr;
+         float pitchDelta = pitchDiff * strength * verticalStr;
 
-         float newYaw = currentYaw + yawDiff * strength * horizontalStr;
-         float newPitch = currentPitch + pitchDiff * strength * verticalStr;
-         if (!AimHelper.config.silent) {
-            this.mc.thePlayer.rotationYaw = newYaw;
-            this.mc.thePlayer.rotationPitch = newPitch;
-         } else {
-            this.mc.thePlayer.setAngles(yawDiff * strength * horizontalStr, pitchDiff * strength * verticalStr);
+         // 5.0.0: the EXTERNAL path - the correction goes out through the
+         // helper exe as a REAL relative mouse move (MLOOK), so the vanilla
+         // client rotates the camera exactly like a physical mouse move and
+         // builds every packet itself. Same targeting, same per-tick math;
+         // the direct rotation below stays as the fallback (non-Windows, a
+         // pre-5.0.0 helper, a refusal or the cinematic camera).
+         if (this.aimExternal(yawDelta, pitchDelta)) {
+            return;
          }
+
+         if (!AimHelper.config.silent) {
+            this.mc.thePlayer.rotationYaw = currentYaw + yawDelta;
+            this.mc.thePlayer.rotationPitch = currentPitch + pitchDelta;
+         } else {
+            this.mc.thePlayer.setAngles(yawDelta, pitchDelta);
+         }
+      }
+   }
+
+   /**
+    * 5.0.0: one tick of external aim. Converts the correction from degrees
+    * into raw mouse counts with the vanilla sensitivity curve
+    * ({@link AimMouseMath}) and sends it as a real relative mouse move.
+    *
+    * The built-in silent mode applies its delta through setAngles - which
+    * scales BOTH axes by 0.15 and (a quirk of the original implementation
+    * that is kept for 1:1 behavior) applies the pitch in the OPPOSITE
+    * direction of the non-silent path; the external conversion mirrors
+    * exactly that effective per-tick camera change, including the quirk.
+    *
+    * @return true when the move was handed to the helper (or the computed
+    *         counts were zero - nothing to move), false when the caller
+    *         must use the direct rotation instead
+    */
+   private boolean aimExternal(float yawDelta, float pitchDelta) {
+      if (!AimHelper.config.helperAim) {
+         return false;
+      }
+      // the cinematic camera's smoothing filter spreads one input over many
+      // ticks - the counts would not land as computed. The direct rotation
+      // (which bypasses the filter) keeps the built-in behavior there.
+      if (this.mc.gameSettings.smoothCamera
+            || !AimMouseMath.isConvertible(this.mc.gameSettings.mouseSensitivity)) {
+         return false;
+      }
+      int dx = AimMouseMath.yawCounts(this.mc.gameSettings.mouseSensitivity,
+            yawDelta * (AimHelper.config.silent ? 0.15F : 1.0F));
+      int dy = AimMouseMath.pitchCounts(this.mc.gameSettings.mouseSensitivity,
+            this.mc.gameSettings.invertMouse,
+            pitchDelta * (AimHelper.config.silent ? -0.15F : 1.0F));
+      if (dx == 0 && dy == 0) {
+         return true;   // correction smaller than one mouse count this tick
+      }
+      try {
+         net.zaminmc.armorrepair.helper.BridgeLink.INSTANCE.mouseMoveRelative(dx, dy);
+         DebugLog.log("aim", "external aim: MLOOK " + dx + " " + dy);
+         return true;
+      } catch (net.zaminmc.armorrepair.helper.HelperLink.Failure e) {
+         // dead helper / refused (ERR FOCUS = alt-tabbed, ERR SEND,
+         // ERR MODULE = the aim module restarted): the direct rotation
+         // covers this tick - the assist never skips a beat
+         DebugLog.log("aim", "external aim unavailable (" + e.getMessage()
+               + ") - direct rotation this tick");
+         return false;
       }
    }
 }

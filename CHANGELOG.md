@@ -1,7 +1,45 @@
 # Changelog
 
-All notable changes to ArmorRepair are documented here. The format follows
+All notable changes to Cloudes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) with a version per release.
+
+## [5.0.0]
+
+The external-aim release: the mod is renamed Cloudes, the helper exe is
+rewritten in Rust, and the aim assist's camera corrections go out through
+it as real mouse input.
+
+### Changed
+
+- **the mod ships as Cloudes** - the mods list, the jar, the chat prefixes
+  and the aim GUI carry the new name. Nothing functional moved: the modid,
+  the config files, the `/armorrepair`, `/aimhelper` and `/bowhelper`
+  commands and the unpack folder keep their names, so existing configs,
+  ignore lists and scripts keep working.
+- **the helper exe is Rust** (5.0.0, protocol v4.4): same wire behavior for
+  every existing command, rebuilt from `native/` with cargo. The exe now
+  hosts TWO isolated modules behind a supervisor - the Armor-Repair Helper
+  Module (everything the repair, bottle, diagnose and bow flows drive) and
+  the AimAssist Module. A module crash is answered `ERR MODULE` and that
+  module restarts from scratch; the other module's worker, channel and
+  state are never touched, so one module crashing has no effect on the
+  other. The contract is enforced end to end by the protocol test and
+  `cargo test`.
+
+### Added
+
+- **the aim assist runs externally**: with the helper exe up (Windows,
+  `helperAim: true` - the default) the per-tick aim correction is no longer
+  written into the rotation directly; it is converted from degrees into raw
+  mouse counts with the game's own sensitivity curve and sent to the exe as
+  a REAL relative mouse move (`MLOOK`) - the vanilla client then rotates
+  the camera exactly like a physical mouse move and builds every packet
+  itself. Same targeting, same per-tick math. The exe refuses the move when
+  Minecraft is not the foreground window, the direct rotation stays as the
+  fallback for everything else (non-Windows, an older helper, a refusal, a
+  crashed-and-restarting aim module, the cinematic camera), and
+  `helperAim: false` in the `aimhelper` config category pins the old
+  behavior.
 
 ## [4.7.0]
 

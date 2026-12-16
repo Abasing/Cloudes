@@ -356,6 +356,37 @@ public final class HelperBridge {
     /** Memoized MCHORD capability (false once the helper answered ERR UNKNOWN). */
     private static volatile boolean chordSupported = true;
 
+    /** Memoized MLOOK capability (false once the helper answered ERR UNKNOWN). */
+    private static volatile boolean mlookSupported = true;
+
+    /**
+     * 5.0.0 (helper protocol MLOOK, helper 5.0.0+): a REAL relative mouse
+     * move for the aim assist's external path - SendInput raw counts. The
+     * helper refuses when Minecraft is not the foreground window (the
+     * caller falls back to its direct rotation for that tick).
+     *
+     * @throws HelperException on transport problems or refusals (a pre-5.0.0
+     *         helper answers ERR UNKNOWN - memoized, the caller falls back
+     *         permanently until the helper is restarted)
+     */
+    public static void mouseMoveRelative(int dx, int dy) throws HelperException {
+        if (!mlookSupported) {
+            throw new HelperException("helper predates MLOOK");
+        }
+        try {
+            command("MLOOK " + dx + " " + dy);
+        } catch (HelperException e) {
+            String m = e.getMessage();
+            if (m != null && m.contains("ERR UNKNOWN")) {
+                // a pre-5.0.0 helper: MLOOK is not in its command table -
+                // the aim assist keeps working through its direct path
+                mlookSupported = false;
+                throw new HelperException("helper predates MLOOK");
+            }
+            throw e;
+        }
+    }
+
     /**
      * Real window rects never exceed the 16-bit virtual-desktop coordinate
      * space. A reply outside it means the helper measured geometry no

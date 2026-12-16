@@ -32,6 +32,18 @@ public class AimAssistConfig {
    public float verticalStrength = 0.8F;
    public float horizontalStrength = 1.0F;
 
+   /**
+    * 5.0.0: route the aim adjustments through the helper exe as REAL mouse
+    * input (the AimAssist Module's MLOOK) instead of writing the rotation
+    * directly. Same targeting, same per-tick math - the vanilla client
+    * converts the counts itself, so the camera moves exactly like a
+    * physical mouse move. Falls back to the direct rotation when the exe
+    * is unavailable (not Windows, refused, dead) or the cinematic camera
+    * is on (its smoothing filter would eat the counts). Config-only
+    * switch - the GUI is unchanged.
+    */
+   public boolean helperAim = true;
+
    /** v4.4.0: player names the assist never targets (case-insensitive). */
    public final List<String> ignoredPlayers = new ArrayList<String>();
 
@@ -122,6 +134,9 @@ public class AimAssistConfig {
               0.0F, 2.0F, "Vertical aim correction multiplier.");
       horizontalStrength = c.getFloat("horizontalStrength", "aimhelper", horizontalStrength,
               0.0F, 2.0F, "Horizontal aim correction multiplier.");
+      helperAim = c.getBoolean("helperAim", "aimhelper", helperAim,
+              "Aim through the helper exe as real mouse input (external). Falls\n"
+              + "back to the direct rotation when the exe is unavailable.");
       ignoredPlayers.clear();
       for (String n : c.getStringList("ignoredPlayers", "aimhelper", new String[0],
               "Players the assist never targets (/aimhelper add|remove <name>).")) {
@@ -143,6 +158,7 @@ public class AimAssistConfig {
       c.get("aimhelper", "silent", silent).set(silent);
       c.get("aimhelper", "verticalStrength", verticalStrength).set(verticalStrength);
       c.get("aimhelper", "horizontalStrength", horizontalStrength).set(horizontalStrength);
+      c.get("aimhelper", "helperAim", helperAim).set(helperAim);
       c.get("aimhelper", "targetingVersion", 2,
               "1 = pre-4.6.2 toggle semantics (migrated on load), 2 = the\n"
               + "current players/mobs include switches.").set(2);

@@ -358,6 +358,18 @@ tracking - and a target that turns ignored or dies is dropped the same
 tick. The lock resets on world change and respawn, so nothing from a
 previous world is ever tracked.
 
+Since 5.0.0 the aim corrections themselves run EXTERNALLY (on Windows,
+with the helper exe up): instead of writing the rotation directly, the
+mod converts its per-tick correction from degrees into raw mouse counts
+with the game's own sensitivity curve and the helper exe performs a REAL
+relative mouse move - the vanilla client then rotates the camera exactly
+as it would for a physical mouse and builds every packet itself. The exe
+refuses the move when Minecraft is not the foreground window (an aim
+adjustment never spins another application's camera), the direct
+rotation stays as the fallback for everything else (non-Windows, an
+older helper, a refusal, the cinematic camera), and `helperAim: false`
+in the `aimhelper` config category pins the old behavior.
+
 - **hold-to-pause** (4.7.0, default **V**, rebindable): while the key is
   held the assist lets go of the camera and drops its lock; releasing the
   key is the whole restore - there is nothing to forget, the way the

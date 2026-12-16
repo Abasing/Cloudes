@@ -86,4 +86,13 @@ public final class BridgeLink implements HelperLink {
             throw new Failure(e.getMessage(), e);
         }
     }
+
+    @Override
+    public void mouseMoveRelative(int dx, int dy) throws Failure {
+        try {
+            HelperBridge.mouseMoveRelative(dx, dy);
+        } catch (HelperBridge.HelperException e) {
+            throw new Failure(e.getMessage(), e);
+        }
+    }
 }

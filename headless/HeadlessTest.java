@@ -9,6 +9,7 @@ import java.util.List;
 import net.zaminmc.armorrepair.ConfigBackup;
 import net.zaminmc.armorrepair.ManualProfile;
 import net.zaminmc.armorrepair.RepairBrain;
+import net.zaminmc.armorrepair.aim.AimMouseMath;
 import net.zaminmc.armorrepair.aim.TargetEngine;
 import net.zaminmc.armorrepair.bow.BowHelper;
 import net.zaminmc.armorrepair.bow.BowPort;
@@ -151,6 +152,7 @@ public final class HeadlessTest {
         scenarioConfigBackup();
         scenarioTargetEngine();
         scenarioAimFreezeBracket();
+        scenarioAimMouseMath();
 
         System.out.println();
         for (String f : failureLines) {
@@ -3601,6 +3603,80 @@ public final class HeadlessTest {
         }
         check("aim freeze: a mid-bracket abort propagates", threw);
         check("aim freeze: released after the abort", !NativeFlow.isAimFrozen());
+    }
+
+    /**
+     * 5.0.0: the external aim's degrees-to-mouse-counts conversion. The
+     * vanilla chain (verified against the decompiled stable_22 sources) is
+     * EntityRenderer f1 = (sens*0.6+0.2)^3 * 8 -> Entity.setAngles scales by
+     * 0.15, yaw ADDS, pitch SUBTRACTS (and clamps to +-90). The conversion
+     * must invert exactly that chain so the camera lands where the built-in
+     * assist's per-tick correction would have put it.
+     */
+    private static void scenarioAimMouseMath() {
+        System.out.println("\n-- aim mouse math (5.0.0 external aim conversion) --");
+
+        // the count factor at the default sensitivity: (0.5*0.6+0.2)^3*8
+        // = 0.5^3 * 8 = 1.0 -> one count = 0.15 camera degrees
+        check("aimmath: count factor at sens 0.5 is 1.0",
+                AimMouseMath.countFactor(0.5F) == 1.0D);
+        check("aimmath: one count = 0.15 degrees at sens 0.5 (yaw)",
+                AimMouseMath.yawCounts(0.5F, 0.15) == 1);
+        // 10 degrees of yaw correction -> 10/0.15 = 66.66 -> rounds to 67
+        check("aimmath: 10 degrees of yaw convert to 67 counts",
+                AimMouseMath.yawCounts(0.5F, 10.0) == 67);
+        // yaw direction: a positive correction (turn toward increasing yaw)
+        // is positive counts; negative is negative counts
+        check("aimmath: yaw keeps its sign",
+                AimMouseMath.yawCounts(0.5F, -10.0) == -67);
+
+        // pitch: SendInput dy is TOP-DOWN (positive = mouse down) while
+        // LWJGL's Mouse Y is bottom-up, so the vanilla chain nets out to:
+        // a positive SendInput dy RAISES the pitch (looks down) - which is
+        // exactly vanilla (mouse down looks down). A positive pitch
+        // correction (target below the crosshair) therefore converts to a
+        // POSITIVE dy.
+        check("aimmath: positive pitch correction -> positive dy",
+                AimMouseMath.pitchCounts(0.5F, false, 10.0) == 67);
+        check("aimmath: negative pitch correction -> negative dy",
+                AimMouseMath.pitchCounts(0.5F, false, -10.0) == -67);
+        // invertMouse flips the dy exactly like the renderer does
+        check("aimmath: invertMouse flips the dy sign",
+                AimMouseMath.pitchCounts(0.5F, true, 10.0) == -67
+                        && AimMouseMath.pitchCounts(0.5F, true, -10.0) == 67);
+
+        // the round trip: counts -> the camera change the vanilla chain
+        // produces -> must match the requested degrees within one count of
+        // rounding error (0.023 degrees at sens 0.5)
+        double sens = 0.3F;
+        double f1 = AimMouseMath.countFactor((float) sens);
+        double requested = 6.5D;   // degrees of yaw
+        int counts = AimMouseMath.yawCounts((float) sens, requested);
+        double applied = counts * f1 * 0.15D;
+        check("aimmath: yaw round trip within one count (sens 0.3)",
+                Math.abs(applied - requested) <= f1 * 0.15D / 2.0D + 1.0E-9);
+
+        // small corrections may round to zero counts - the handler treats
+        // that as "nothing to move this tick" and stays on the external path
+        check("aimmath: sub-count corrections round to zero counts",
+                AimMouseMath.yawCounts(0.5F, 0.05) == 0
+                        && AimMouseMath.pitchCounts(0.5F, false, 0.05) == 0);
+
+        // the degenerate sensitivity guard
+        check("aimmath: isConvertible true across the slider range",
+                AimMouseMath.isConvertible(0.0F) && AimMouseMath.isConvertible(0.5F)
+                        && AimMouseMath.isConvertible(1.0F));
+
+        // the silent mode mirrors the built-in setAngles scaling: the
+        // silent path applies 0.15 of the correction on yaw, and -0.15 on
+        // pitch (the original implementation's direction quirk, kept for
+        // 1:1 behavior) - the handler folds the factors in before
+        // converting, which is exactly the built-in's effective camera
+        // change: setAngles(d) moves yaw by d*0.15 and pitch by -d*0.15.
+        double yawSilentCounts = AimMouseMath.yawCounts(0.5F, 2.0 * 0.15);
+        double yawSilentApplied = yawSilentCounts * 1.0D * 0.15D;
+        check("aimmath: silent yaw applies 0.15x like setAngles",
+                Math.abs(yawSilentApplied - 2.0 * 0.15) <= 0.15D / 2.0D);
     }
 
     // ------------------------------------------------------------- plumbing

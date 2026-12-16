@@ -103,4 +103,24 @@ public interface HelperLink {
      *         {@code ERR UNKNOWN}) or refuses the event
      */
     void mouseButton(int button, boolean down) throws Failure;
+
+    /**
+     * 5.0.0 (helper protocol MLOOK, helper 5.0.0+): a REAL relative mouse
+     * move - SendInput with RAW mouse counts. The aim assist's external
+     * path converts its per-tick camera correction from degrees into
+     * counts with the vanilla sensitivity curve ({@code AimMouseMath}), so
+     * the vanilla client rotates the camera exactly as it would for a
+     * physical mouse.
+     *
+     * <p>The helper refuses the move when the Minecraft window is not the
+     * foreground window ({@code ERR FOCUS} - an aim adjustment must never
+     * spin the camera of another application); the caller falls back to its
+     * direct rotation for that tick.</p>
+     *
+     * @param dx raw horizontal mouse counts (positive = right)
+     * @param dy raw vertical mouse counts (positive = down)
+     * @throws Failure when the helper is dead, predates MLOOK (answers
+     *         {@code ERR UNKNOWN}) or refuses the move
+     */
+    void mouseMoveRelative(int dx, int dy) throws Failure;
 }
