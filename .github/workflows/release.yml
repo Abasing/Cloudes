@@ -230,7 +230,7 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon build
           V="${{ steps.version.outputs.version }}"
-          ls -la "build/libs/ArmorRepair-$V.jar" "build/libs/ArmorRepair-$V-sources.jar"
+          ls -la "build/libs/Cloudes-$V.jar" "build/libs/Cloudes-$V-sources.jar"
 
       - name: Headless end-to-end test (the real exe-flow engine vs the simulator)
         if: steps.version.outputs.skip != 'true'
@@ -316,8 +316,8 @@ jobs:
             echo
             echo "### Artifacts"
             echo
-            echo "- \`ArmorRepair-$V.jar\` - the mod jar for Forge 1.8.9 clients (drop into \`.minecraft/mods\`, Java 8+)."
-            echo "- \`ArmorRepair-$V-sources.jar\` - the sources jar."
+            echo "- \`Cloudes-$V.jar\` - the mod jar for Forge 1.8.9 clients (drop into \`.minecraft/mods\`, Java 8+)."
+            echo "- \`Cloudes-$V-sources.jar\` - the sources jar."
             echo
             echo "The CloudesHelper exe is bundled inside the jar and unpacked at runtime - no separate download. Press the repair keybind (default Y, twice - double-press safety) to repair the most damaged armor piece; \`/armorrepair status\` shows the state, \`/armorrepair test\` runs a narrated self-test."
           } > notes.md
@@ -338,8 +338,8 @@ jobs:
             --verify-tag \
             --title "$TITLE" \
             --notes-file notes.md \
-            "build/libs/ArmorRepair-$V.jar" \
-            "build/libs/ArmorRepair-$V-sources.jar"
+            "build/libs/Cloudes-$V.jar" \
+            "build/libs/Cloudes-$V-sources.jar"
           echo "--- published:"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
             --json name,tagName,isPrerelease,author,url \
