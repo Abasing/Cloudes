@@ -1,22 +1,34 @@
 #!/bin/bash
-# Protocol test for the CloudesHelper mock build (HELPER_MOCK).
-# Feeds every protocol command plus malformed/unknown lines and asserts the
-# exact response; every would-be Win32 call is verified on stderr.
+# Protocol test for the Rust CloudesHelper (5.0.0).
+# On non-Windows the crate builds the MOCK automatically (the Win32 layer is
+# cfg-gated; every would-be call is logged to stderr). Feeds every protocol
+# command plus malformed/unknown lines and asserts the exact response; every
+# would-be Win32 call is verified on stderr.
 #
 # v4.1.0: the shared normalizeAbsolute() SendInput math, the dpiPlan()
 # selection logic (DIAGDPI), the MHOVER post-move readback (OK <ax> <ay>
 # <px> <py> / ERR MOVE) and the 9-field WINRECT (virtual desktop appended)
-# are exercised here as well - fault knobs (env vars) let the same mock
-# binary model negative virtual-desktop origins, invalid geometry and a
+# are exercised here as well - fault knobs (AR_MOCK_* env vars) let the same
+# mock binary model negative virtual-desktop origins, invalid geometry and a
 # cursor that fails to arrive.
 #
-# Run:  bash protocol_test.sh          (builds helper_mock, runs the checks)
+# 5.0.0 adds the AimAssist module (MLOOK - a real relative mouse move) and
+# the supervisor: DIAGCRASH <module> panics a module deliberately and the
+# test asserts the crash answers ERR MODULE, the module restarts and the
+# OTHER module keeps working.
+#
+# Run:  bash protocol_test.sh          (cargo builds the mock, runs checks)
 
 set -u
 cd "$(dirname "$0")"
 
-echo "== building mock helper =="
-cc -DHELPER_MOCK -O2 -Wall -Wextra -Werror -o helper_mock CloudesHelper.c || exit 1
+echo "== building the mock helper (cargo) =="
+cargo build --quiet || exit 1
+BIN=target/debug/CloudesHelper
+[ -x "$BIN" ] || { echo "mock binary missing: $BIN"; exit 1; }
+
+echo "== cargo unit + supervisor tests =="
+cargo test --quiet || exit 1
 
 OUT=$(mktemp)
 ERR=$(mktemp)
@@ -35,7 +47,7 @@ printf '%s\n' \
     "MKEY 0x999" \
     "BOGUS x" \
     "QUIT" \
-    | ./helper_mock >"$OUT" 2>"$ERR"
+    | "$BIN" >"$OUT" 2>"$ERR"
 
 echo "-- stdout --"; cat "$OUT"
 echo "-- stderr (mocked Win32 calls) --"; cat "$ERR"
@@ -50,7 +62,7 @@ check() { # <line-no> <expected>
     fi
 }
 
-check  1 "OK 4.3.0-mock"
+check  1 "OK 5.0.0-mock"
 check  2 "PONG"
 check  3 "OK"                                   # MSAVE
 check  4 "OK 100 200 100 200"                   # MHOVER + readback (arrived exactly)
@@ -74,17 +86,17 @@ err_expect "POST msg=257 wp=82"      # WM_KEYUP   R
 err_expect "POST msg=258 wp=47"      # WM_CHAR '/'
 
 # the off-desktop refusal (negative + beyond 1920x1080)
-OUT2=$(printf 'MHOVER -5 100\nMHOVER 5000 100\nQUIT\n' | ./helper_mock 2>/dev/null)
+OUT2=$(printf 'MHOVER -5 100\nMHOVER 5000 100\nQUIT\n' | "$BIN" 2>/dev/null)
 [ "$(echo "$OUT2" | sed -n 1p)" = "ERR SEND" ] && echo "ok   off-desktop x refused" || { echo "FAIL off-desktop x accepted"; fail=1; }
 [ "$(echo "$OUT2" | sed -n 2p)" = "ERR SEND" ] && echo "ok   beyond-desktop refused" || { echo "FAIL beyond-desktop accepted"; fail=1; }
 
 # MKEY without a vk must fail on the parse path.
-OUT3=$(printf 'MKEY\nQUIT\n' | ./helper_mock 2>/dev/null)
+OUT3=$(printf 'MKEY\nQUIT\n' | "$BIN" 2>/dev/null)
 [ "$(echo "$OUT3" | sed -n 1p)" = "ERR ARGS" ] && echo "ok   MKEY without vk" || { echo "FAIL MKEY parse"; fail=1; }
 
 # ---- v4.2.0: MCHORD - hold modifier, tap key, release modifier (Ctrl+Q)
 ERRC_TMP=$(mktemp); ERRC2_TMP=$(mktemp)
-OUTC=$(printf 'MCHORD 0xA2 0x51\nQUIT\n' | ./helper_mock 2>"$ERRC_TMP"; true)
+OUTC=$(printf 'MCHORD 0xA2 0x51\nQUIT\n' | "$BIN" 2>"$ERRC_TMP"; true)
 ERRC=$ERRC_TMP
 [ "$(echo "$OUTC" | sed -n 1p)" = "OK" ] && echo "ok   MCHORD 0xA2 0x51: OK" || { echo "FAIL MCHORD: got [$(echo "$OUTC" | sed -n 1p)]"; fail=1; }
 # the exact message order: mod down, key down, key up, mod up
@@ -96,7 +108,7 @@ case "$order" in
 esac
 # parse/validation refusals - and the modifier must NEVER be left down
 OUTC2=$(printf 'MCHORD 0xA2\nMCHORD\nMCHORD 0xA2 0x999\nMCHORD 0xA2 0xA2\nMCHORD 0x0 0x51\nQUIT\n' \
-    | ./helper_mock 2>"$ERRC2_TMP"; true)
+    | "$BIN" 2>"$ERRC2_TMP"; true)
 ERRC2=$ERRC2_TMP
 [ "$(echo "$OUTC2" | sed -n 1p)" = "ERR ARGS" ] && echo "ok   MCHORD with one vk: ERR ARGS" || { echo "FAIL MCHORD 1vk: [$(echo "$OUTC2" | sed -n 1p)]"; fail=1; }
 [ "$(echo "$OUTC2" | sed -n 2p)" = "ERR ARGS" ] && echo "ok   MCHORD without vks: ERR ARGS" || { echo "FAIL MCHORD 0vk: [$(echo "$OUTC2" | sed -n 2p)]"; fail=1; }
@@ -115,7 +127,7 @@ rm -f "$ERRC_TMP" "$ERRC2_TMP" 2>/dev/null || true
 # The happy path answers OK for down AND up; the stderr log shows the
 # exact SendInput events.
 ERRB_TMP=$(mktemp)
-OUTB=$(printf 'MBTN R 1\nMBTN R 0\nQUIT\n' | ./helper_mock 2>"$ERRB_TMP"; true)
+OUTB=$(printf 'MBTN R 1\nMBTN R 0\nQUIT\n' | "$BIN" 2>"$ERRB_TMP"; true)
 ERRB=$ERRB_TMP
 [ "$(echo "$OUTB" | sed -n 1p)" = "OK" ] && echo "ok   MBTN R 1: OK" || { echo "FAIL MBTN down: [$(echo "$OUTB" | sed -n 1p)]"; fail=1; }
 [ "$(echo "$OUTB" | sed -n 2p)" = "OK" ] && echo "ok   MBTN R 0: OK" || { echo "FAIL MBTN up: [$(echo "$OUTB" | sed -n 2p)]"; fail=1; }
@@ -125,31 +137,31 @@ err_expect_in() { # <file> <pattern>
 err_expect_in "$ERRB" "SENDINPUT btn=R down"
 err_expect_in "$ERRB" "SENDINPUT btn=R up"
 # parse/validation refusals
-OUTB2=$(printf 'MBTN R\nMBTN\nMBTN X 1\nMBTN R 2\nMBTN RR 1\nMBTN R 11\nQUIT\n' | ./helper_mock 2>/dev/null)
+OUTB2=$(printf 'MBTN R\nMBTN\nMBTN X 1\nMBTN R 2\nMBTN RR 1\nMBTN R 11\nQUIT\n' | "$BIN" 2>/dev/null)
 for i in 1 2 3 4 5 6; do
     [ "$(echo "$OUTB2" | sed -n "${i}p")" = "ERR ARGS" ] \
         && echo "ok   MBTN refusal $i: ERR ARGS" \
         || { echo "FAIL MBTN refusal $i: [$(echo "$OUTB2" | sed -n "${i}p")]"; fail=1; }
 done
 # left and middle buttons are valid too
-OUTB3=$(printf 'MBTN L 1\nMBTN M 1\nQUIT\n' | ./helper_mock 2>/dev/null)
+OUTB3=$(printf 'MBTN L 1\nMBTN M 1\nQUIT\n' | "$BIN" 2>/dev/null)
 [ "$(echo "$OUTB3" | sed -n 1p)" = "OK" ] && echo "ok   MBTN L 1: OK" || { echo "FAIL MBTN L: [$(echo "$OUTB3" | sed -n 1p)]"; fail=1; }
 [ "$(echo "$OUTB3" | sed -n 2p)" = "OK" ] && echo "ok   MBTN M 1: OK" || { echo "FAIL MBTN M: [$(echo "$OUTB3" | sed -n 2p)]"; fail=1; }
 # the focus discipline: with the user alt-tabbed away every DOWN answers
 # ERR FOCUS - but the UP must STILL succeed (a held button can never stay
 # stuck; the Java cleanup paths rely on this)
-OUTB4=$(printf 'MBTN R 1\nMBTN R 0\nQUIT\n' | AR_MOCK_FOCUS=0 ./helper_mock 2>/dev/null)
+OUTB4=$(printf 'MBTN R 1\nMBTN R 0\nQUIT\n' | AR_MOCK_FOCUS=0 "$BIN" 2>/dev/null)
 [ "$(echo "$OUTB4" | sed -n 1p)" = "ERR FOCUS" ] && echo "ok   MBTN down unfocused: ERR FOCUS" || { echo "FAIL MBTN focus: [$(echo "$OUTB4" | sed -n 1p)]"; fail=1; }
 [ "$(echo "$OUTB4" | sed -n 2p)" = "OK" ] && echo "ok   MBTN up unfocused: still OK (never stuck)" || { echo "FAIL MBTN unfocused up: [$(echo "$OUTB4" | sed -n 2p)]"; fail=1; }
 # a failed SendInput answers ERR SEND for both directions
-OUTB5=$(printf 'MBTN R 1\nMBTN R 0\nQUIT\n' | AR_MOCK_SENDFAIL=1 ./helper_mock 2>/dev/null)
+OUTB5=$(printf 'MBTN R 1\nMBTN R 0\nQUIT\n' | AR_MOCK_SENDFAIL=1 "$BIN" 2>/dev/null)
 [ "$(echo "$OUTB5" | sed -n 1p)" = "ERR SEND" ] && echo "ok   MBTN down sendfail: ERR SEND" || { echo "FAIL MBTN sendfail down: [$(echo "$OUTB5" | sed -n 1p)]"; fail=1; }
 [ "$(echo "$OUTB5" | sed -n 2p)" = "ERR SEND" ] && echo "ok   MBTN up sendfail: ERR SEND" || { echo "FAIL MBTN sendfail up: [$(echo "$OUTB5" | sed -n 2p)]"; fail=1; }
 rm -f "$ERRB_TMP" 2>/dev/null || true
 
 # MREST without a previous MSAVE: protocol 4.1.0 answers ERR NOSAVE on both
 # builds (the mock tracks the save state now).
-OUT3b=$(printf 'MREST\nQUIT\n' | ./helper_mock 2>/dev/null)
+OUT3b=$(printf 'MREST\nQUIT\n' | "$BIN" 2>/dev/null)
 [ "$(echo "$OUT3b" | sed -n 1p)" = "ERR NOSAVE" ] && echo "ok   MREST without MSAVE refused" || { echo "FAIL MREST without MSAVE"; fail=1; }
 
 # WINRECT geometry regression (the live 4.2.0-13 bug): the mock build now
@@ -161,7 +173,7 @@ OUT3b=$(printf 'MREST\nQUIT\n' | ./helper_mock 2>/dev/null)
 # exactly what produced "WINRECT: ERR RECT -1091305472 <y> 1920 1137" on
 # live 4.2.0-13 (y drifted by 46 per attempt while the size stayed valid).
 ERRW=$(mktemp)
-OUTW=$(printf 'WINRECT\nWINRECT\nQUIT\n' | ./helper_mock 2>"$ERRW")
+OUTW=$(printf 'WINRECT\nWINRECT\nQUIT\n' | "$BIN" 2>"$ERRW")
 for i in 1 2; do
     if [ "$(echo "$OUTW" | sed -n "${i}p")" = "OK 100 50 854 480 0 0 0 1920 1080" ]; then
         echo "ok   winrect read $i: OK 100 50 854 480 0 +0 0 1920 1080 (real conversion path, repeated reads agree)"
@@ -180,7 +192,7 @@ rm -f "$ERRW"
 
 # ---- v4.1.0: the SendInput normalization math (shared with the real build)
 OUTN=$(printf 'DIAGNORM 0 0\nDIAGNORM 1919 1079\nDIAGNORM 960 540\nDIAGNORM -1 540\nDIAGNORM 1920 540\nDIAGNORM 960 -1\nDIAGNORM 960 1080\nQUIT\n' \
-    | AR_MOCK_DESK="0 0 1920 1080" ./helper_mock 2>/dev/null)
+    | AR_MOCK_DESK="0 0 1920 1080" "$BIN" 2>/dev/null)
 checkn() { # <line-no> <expected>
     if [ "$(echo "$OUTN" | sed -n "${1}p")" = "$2" ]; then
         echo "ok   diagorm $1: $2"
@@ -200,7 +212,7 @@ checkn 7 "ERR RANGE"          # below the desktop refused
 # negative virtual-desktop origin (a monitor left of the primary): the
 # normalization must anchor on the origin, not clamp
 OUTN2=$(printf 'DIAGNORM -1920 0\nDIAGNORM -960 540\nDIAGNORM -1921 540\nQUIT\n' \
-    | AR_MOCK_DESK="-1920 0 3840 1080" ./helper_mock 2>/dev/null)
+    | AR_MOCK_DESK="-1920 0 3840 1080" "$BIN" 2>/dev/null)
 checkn2() { # <line-no> <expected>
     if [ "$(echo "$OUTN2" | sed -n "${1}p")" = "$2" ]; then
         echo "ok   negdesk $1: $2"
@@ -215,38 +227,38 @@ checkn2 3 "ERR RANGE"         # one pixel beyond the left edge refused
 
 # ---- v4.1.0: MHOVER post-move verification (OK carries the readback; a
 # cursor that does not arrive must produce ERR MOVE with both points)
-OUTM=$(printf 'MHOVER 500 400\nQUIT\n' | AR_MOCK_MISS="37 -12" ./helper_mock 2>/dev/null)
+OUTM=$(printf 'MHOVER 500 400\nQUIT\n' | AR_MOCK_MISS="37 -12" "$BIN" 2>/dev/null)
 [ "$(echo "$OUTM" | sed -n 1p)" = "ERR MOVE 500 400 537 388" ] \
     && echo "ok   mhover miss: ERR MOVE reports requested + actual" \
     || { echo "FAIL mhover miss: got [$(echo "$OUTM" | sed -n 1p)]"; fail=1; }
 
 # 1 px is inside the rounding slack (normalization rounding)
-OUTM2=$(printf 'MHOVER 500 400\nQUIT\n' | AR_MOCK_MISS="1 0" ./helper_mock 2>/dev/null)
+OUTM2=$(printf 'MHOVER 500 400\nQUIT\n' | AR_MOCK_MISS="1 0" "$BIN" 2>/dev/null)
 [ "$(echo "$OUTM2" | sed -n 1p)" = "OK 501 400 501 400" ] \
     && echo "ok   mhover 1px slack accepted (rounding)" \
     || { echo "FAIL mhover 1px slack: got [$(echo "$OUTM2" | sed -n 1p)]"; fail=1; }
 
 # ---- v4.1.0: invalid geometry must be refused, not sent to the mod
-OUTG=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_RECT="0 0 0 480" ./helper_mock 2>/dev/null)
+OUTG=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_RECT="0 0 0 480" "$BIN" 2>/dev/null)
 [ "$(echo "$OUTG" | sed -n 1p)" = "ERR RECT 100 50 0 480" ] \
     && echo "ok   zero-width client rect refused (ERR RECT)" \
     || { echo "FAIL zero-width rect: got [$(echo "$OUTG" | sed -n 1p)]"; fail=1; }
-OUTG2=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_RECT="0 0 854 0" ./helper_mock 2>/dev/null)
+OUTG2=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_RECT="0 0 854 0" "$BIN" 2>/dev/null)
 [ "$(echo "$OUTG2" | sed -n 1p)" = "ERR RECT 100 50 854 0" ] \
     && echo "ok   zero-height client rect refused" \
     || { echo "FAIL zero-height rect: got [$(echo "$OUTG2" | sed -n 1p)]"; fail=1; }
 # a client rect bigger than the virtual desktop is refused by rectSane
-OUTG3=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_RECT="0 0 4000 5000" AR_MOCK_DESK="0 0 1920 1080" ./helper_mock 2>/dev/null)
+OUTG3=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_RECT="0 0 4000 5000" AR_MOCK_DESK="0 0 1920 1080" "$BIN" 2>/dev/null)
 [ "$(echo "$OUTG3" | sed -n 1p)" = "ERR RECT 100 50 4000 5000" ] \
     && echo "ok   oversized client rect refused (the raw garbage goes back verbatim)" \
     || { echo "FAIL oversized rect: got [$(echo "$OUTG3" | sed -n 1p)]"; fail=1; }
 # negative window origin on a negative virtual desktop is plausible geometry
-OUTG4=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_ORIGIN="-3200 40" AR_MOCK_DESK="-3840 0 7680 1080" ./helper_mock 2>/dev/null)
+OUTG4=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_ORIGIN="-3200 40" AR_MOCK_DESK="-3840 0 7680 1080" "$BIN" 2>/dev/null)
 [ "$(echo "$OUTG4" | sed -n 1p)" = "OK -3200 40 854 480 0 -3840 0 7680 1080" ] \
     && echo "ok   negative-origin window accepted with matching desk metrics" \
     || { echo "FAIL negative-origin rect: got [$(echo "$OUTG4" | sed -n 1p)]"; fail=1; }
 # ... but the same negative origin on a desktop starting at 0 is NOT sane
-OUTG5=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_ORIGIN="-3200 40" ./helper_mock 2>/dev/null)
+OUTG5=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_ORIGIN="-3200 40" "$BIN" 2>/dev/null)
 [ "$(echo "$OUTG5" | sed -n 1p)" = "ERR RECT -3200 40 854 480" ] \
     && echo "ok   origin far off the desktop refused" \
     || { echo "FAIL off-desktop origin: got [$(echo "$OUTG5" | sed -n 1p)]"; fail=1; }
@@ -255,7 +267,7 @@ OUTG5=$(printf 'WINRECT\nQUIT\n' | AR_MOCK_ORIGIN="-3200 40" ./helper_mock 2>/de
 dpi_case() { # <args> <expected>
     local args="$1" expected="$2"
     local got
-    got=$(printf 'DIAGDPI %s\nQUIT\n' "$args" | ./helper_mock 2>/dev/null | sed -n 1p)
+    got=$(printf 'DIAGDPI %s\nQUIT\n' "$args" | "$BIN" 2>/dev/null | sed -n 1p)
     if [ "$got" = "$expected" ]; then
         echo "ok   diagdpi [$args]: $expected"
     else
@@ -282,8 +294,44 @@ dpi_case "2 -1 1"      "PLAN target=2 verifiable=1 readback=1 matched=0"
 dpi_case "1 -1 0"      "PLAN target=1 verifiable=1 readback=0 matched=0"
 dpi_case "0 -1 2"      "PLAN target=0 verifiable=1 readback=2 matched=0"
 # malformed DIAGDPI
-OUTD=$(printf 'DIAGDPI\nQUIT\n' | ./helper_mock 2>/dev/null)
+OUTD=$(printf 'DIAGDPI\nQUIT\n' | "$BIN" 2>/dev/null)
 [ "$(echo "$OUTD" | sed -n 1p)" = "ERR ARGS" ] && echo "ok   diagdpi without args" || { echo "FAIL diagdpi parse"; fail=1; }
+
+# ---- 5.0.0: MLOOK - the AimAssist module's real relative mouse move
+ERRL=$(mktemp)
+OUTL=$(printf 'MLOOK 5 -3\nMLOOK\nMLOOK abc 1\nMLOOK 5\nMLOOK 5 5 extra\nQUIT\n' | "$BIN" 2>"$ERRL"; true)
+[ "$(echo "$OUTL" | sed -n 1p)" = "OK" ] && echo "ok   MLOOK 5 -3: OK" || { echo "FAIL MLOOK ok: [$(echo "$OUTL" | sed -n 1p)]"; fail=1; }
+[ "$(echo "$OUTL" | sed -n 2p)" = "ERR ARGS" ] && echo "ok   MLOOK without args: ERR ARGS" || { echo "FAIL MLOOK 0args: [$(echo "$OUTL" | sed -n 2p)]"; fail=1; }
+[ "$(echo "$OUTL" | sed -n 3p)" = "ERR ARGS" ] && echo "ok   MLOOK non-numeric: ERR ARGS" || { echo "FAIL MLOOK alpha: [$(echo "$OUTL" | sed -n 3p)]"; fail=1; }
+[ "$(echo "$OUTL" | sed -n 4p)" = "ERR ARGS" ] && echo "ok   MLOOK one arg: ERR ARGS" || { echo "FAIL MLOOK 1arg: [$(echo "$OUTL" | sed -n 4p)]"; fail=1; }
+[ "$(echo "$OUTL" | sed -n 5p)" = "OK" ] && echo "ok   MLOOK trailing token ignored (sscanf tolerance)" || { echo "FAIL MLOOK 3args: [$(echo "$OUTL" | sed -n 5p)]"; fail=1; }
+err_expect_in "$ERRL" "SENDINPUT rel 5 -3"
+rm -f "$ERRL" 2>/dev/null || true
+# the focus discipline (an aim adjustment must never spin another
+# application's camera): with the user alt-tabbed away MLOOK answers
+# ERR FOCUS - the mod skips the tick and falls back to the direct path
+OUTL2=$(printf 'MLOOK 5 5\nQUIT\n' | AR_MOCK_FOCUS=0 "$BIN" 2>/dev/null)
+[ "$(echo "$OUTL2" | sed -n 1p)" = "ERR FOCUS" ] && echo "ok   MLOOK unfocused: ERR FOCUS" || { echo "FAIL MLOOK focus: [$(echo "$OUTL2" | sed -n 1p)]"; fail=1; }
+# a failed SendInput answers ERR SEND
+OUTL3=$(printf 'MLOOK 5 5\nQUIT\n' | AR_MOCK_SENDFAIL=1 "$BIN" 2>/dev/null)
+[ "$(echo "$OUTL3" | sed -n 1p)" = "ERR SEND" ] && echo "ok   MLOOK sendfail: ERR SEND" || { echo "FAIL MLOOK sendfail: [$(echo "$OUTL3" | sed -n 1p)]"; fail=1; }
+
+# ---- 5.0.0: module crash isolation (DIAGCRASH panics a module on purpose)
+OUTX=$(printf 'PING\nDIAGCRASH repair\nPING\nMLOOK 1 1\nDIAGCRASH aim\nMLOOK 2 2\nQUIT\n' | "$BIN" 2>/dev/null)
+checkx() { # <line-no> <expected>
+    if [ "$(echo "$OUTX" | sed -n "${1}p")" = "$2" ]; then
+        echo "ok   isolation $1: $2"
+    else
+        echo "FAIL isolation $1: expected [$2] got [$(echo "$OUTX" | sed -n "${1}p")]"
+        fail=1
+    fi
+}
+checkx 1 "PONG"               # repair module healthy
+checkx 2 "ERR MODULE repair"  # the crash is answered through the protocol
+checkx 3 "PONG"               # the repair module restarted and works
+checkx 4 "OK"                 # the aim module NEVER noticed the repair crash
+checkx 5 "ERR MODULE aim"     # the aim crash is answered the same way
+checkx 6 "OK"                 # the aim module restarted; repair unaffected
 
 rm -f "$OUT" "$ERR"
 if [ "$fail" = 0 ]; then echo "== protocol test PASSED =="; else echo "== protocol test FAILED =="; exit 1; fi
