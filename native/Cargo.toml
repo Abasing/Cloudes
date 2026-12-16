@@ -1,0 +1,29 @@
+[package]
+name = "cloudes-helper"
+version = "5.0.0"
+edition = "2021"
+
+# The external helper exe of the Cloudes mod (protocol v4/v4.4).
+# Two isolated modules live in one process, supervised by main.rs:
+#   - the Armor-Repair Helper Module (protocol v4: HELLO/PING/WINRECT/
+#     MHOVER/MSAVE/MREST/MKEY/MCHORD/MBTN/MCHAR/SLEEP)
+#   - the AimAssist Module (v4.4: MLOOK - real relative mouse input)
+# A module crash is caught, answered as ERR MODULE and the module is
+# restarted from scratch - the pipe never desyncs and the other module
+# keeps working.
+#
+# Builds:
+#   Windows exe (ships in the mod jar):
+#     cargo build --release --target x86_64-pc-windows-gnu
+#     (linker: an llvm-mingw / mingw-w64 toolchain on the PATH)
+#   Linux/macOS builds the protocol-test mock automatically (the Win32
+#   layer is cfg-gated; every would-be call is logged to stderr and the
+#   AR_MOCK_* env knobs model faults) - that is what protocol_test.sh
+#   drives.
+
+[[bin]]
+name = "CloudesHelper"
+path = "src/main.rs"
+
+[profile.release]
+panic = "unwind"

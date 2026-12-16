@@ -25,7 +25,7 @@ Thumbs.db
 
 # test rig output
 testrig/**/logs/
-native/helper_mock
+native/target
 
 # local gradle cache used by the dev sandbox (GRADLE_USER_HOME override)
 gradle-home/

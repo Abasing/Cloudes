@@ -1,94 +1,95 @@
-# CloudesHelper (native input bridge)
+# CloudesHelper (Rust external helper)
 
-`CloudesHelper.c` is the external helper exe the mod unpacks from its jar
-and drives over stdin/stdout. It exists because ArmorRepair's exe input mode
-performs every game-visible action as REAL input at the OS/window level - the
-vanilla client then builds and sends every packet itself. The full
-architecture and the protocol are documented in the comment header of the
-source file; the Java side lives in
-`src/main/java/net/zaminmc/armorrepair/helper/` (`HelperBridge` owns the
-process, `NativeFlow` drives a repair flow through it).
+`native/` is the Rust crate behind the external helper exe the mod unpacks
+from its jar and drives over stdin/stdout. It exists because Cloudes' exe
+input mode performs every game-visible action as REAL input at the OS/window
+level - the vanilla client then builds and sends every packet itself. Since
+helper 5.0.0 the exe is Rust and hosts TWO isolated modules behind one
+supervisor (`src/supervisor.rs`):
+
+- the **Armor-Repair Helper Module** (`src/repair.rs`) - the protocol v4
+  executor the repair, bottle-drop, diagnose and bow flows drive
+  (HELLO/PING/WINRECT/MHOVER/MSAVE/MREST/MKEY/MCHORD/MBTN/MCHAR/SLEEP);
+- the **AimAssist Module** (`src/aim.rs`) - `MLOOK <dx> <dy>`, a real
+  SendInput relative mouse move the mod's aim assist drives per tick (the
+  mod converts camera degrees into raw mouse counts with the game's own
+  sensitivity formula, so the rotation is exact).
+
+A module crash is caught by the supervisor, answered as `ERR MODULE <name>`
+(the pipe never desyncs) and the module is restarted from scratch - one
+module crashing has no effect on the other. The contract is enforced by the
+end-to-end tests in `tests/supervisor_test.rs` and `protocol_test.sh`.
+
+The Java side lives in `src/main/java/net/zaminmc/armorrepair/helper/`
+(`HelperBridge` owns the process, `NativeFlow` drives a repair flow through
+it). The protocol is documented in [../docs/HELPER_PROTOCOL.md](../docs/HELPER_PROTOCOL.md).
 
 ## Building
 
-Real Windows x64 exe (statically linked, only user32):
+Real Windows x64 exe (shipped in the mod jar):
 
-    x86_64-w64-mingw32-clang -O2 -Wall -Wextra -static \
-        -o CloudesHelper.exe CloudesHelper.c -luser32
+    cargo build --release --target x86_64-pc-windows-gnu
+    # -> target/x86_64-pc-windows-gnu/release/CloudesHelper.exe
+    # copy it to src/main/resources/assets/armorrepair/native/
 
-Any mingw-w64 toolchain works (llvm-mingw or gcc-mingw-w64). The exe is
-committed to `src/main/resources/assets/armorrepair/native/CloudesHelper.exe`
-and bundled into the mod jar by the normal Gradle build - rebuild it whenever
-the protocol changes and copy it there.
+Any mingw-w64 toolchain works as the linker (gcc-mingw-w64 or llvm-mingw;
+with llvm-mingw add `-C link-arg=-lunwind`, which its import libraries need
+for the unwind symbols). The committed exe is always rebuilt from this tree
+whenever the protocol changes.
 
-Mock build for protocol tests on Linux (every would-be Win32 call is logged
-to stderr):
+Mock build for protocol tests (automatic on Linux/macOS - the Win32 layer
+is cfg-gated, every would-be Win32 call is logged to stderr, and the
+AR_MOCK_* env knobs model faults):
 
-    cc -DHELPER_MOCK -O2 -Wall -Wextra -Werror -o helper_mock CloudesHelper.c
-
-Protocol regression test (builds the mock, asserts every response line and
-mocked Win32 call):
-
+    cargo build
+    cargo test
     bash protocol_test.sh
+
+`protocol_test.sh` builds the mock, asserts every response line, the mocked
+input calls, the refusal paths, the MLOOK focus/send discipline, and the
+supervisor's crash isolation (DIAGCRASH <module> panics a module on
+purpose; the test asserts ERR MODULE, the restart and that the other module
+never noticed).
+
+## Test hooks (mock build only)
+
+The mock binary reads fault knobs from the environment:
+
+- `AR_MOCK_MISS="dx dy"` - the modelled cursor lands offset, which must
+  surface as `ERR MOVE` with both points;
+- `AR_MOCK_RECT="l t r b"` / `AR_MOCK_ORIGIN="x y"` / `AR_MOCK_DESK="vx vy vw vh"`
+  - the geometry layer (invalid rects, negative multi-monitor origins);
+- `AR_MOCK_FOCUS=0` - the Minecraft window is NOT the foreground window:
+  every `MBTN <b> 1` (down) and every `MLOOK` must answer `ERR FOCUS`,
+  while `MBTN <b> 0` (up) still succeeds (a held button can never stay
+  stuck);
+- `AR_MOCK_SENDFAIL=1` - SendInput fails (`ERR SEND`).
+
+`DIAGNORM <sx> <sy>` / `DIAGDPI <parent> <window> [readback]` are mock-only
+commands that run the shared `normalizeAbsolute()` math and the `dpiPlan()`
+decision; `DIAGCRASH <repair|aim>` panics the named module for the
+isolation tests. The real build exposes none of these; it verifies itself
+at runtime via the HELLO DPI fields and the MHOVER readback.
 
 ## Version history
 
-- 4.3.0 - new `MBTN <L|R|M> <1|0>` command: press/release a mouse button
-  with SendInput (MOUSEEVENTF_xDOWN/xUP) - the same REAL input channel the
-  cursor move uses. The bow helper's automated draw/release and the repair
-  flow's right-click wear-back are built on it. A DOWN event is delivered
-  to the window under the cursor, so it requires the Minecraft window to
-  be the foreground window (ERR FOCUS otherwise - a click must never land
-  in another app the user alt-tabbed into); the UP event skips that check
-  so a held button can never stay stuck. A pre-4.3.0 helper answers
-  ERR UNKNOWN and the callers fall back.
-- 4.2.0 - new `MCHORD <modVk> <keyVk>` command: hold the modifier, tap the
-  key, release the modifier - the vanilla Ctrl+Q whole-stack drop as ONE
-  real input chord. The modifier stays down ~40 ms after the key's
-  WM_KEYUP so the client tick that drains the key press reads it as held
-  (GuiScreen.isCtrlKeyDown). A failed key post releases the modifier again
-  - a stuck Ctrl would break every later keypress. A pre-4.2.0 helper
-  answers ERR UNKNOWN and the mod falls back to per-item taps.
-- fix (build 14, protocol still 4.0.0) - `readWindowRect` handed an
-  uninitialized `POINT` to `ClientToScreen`, which transforms the point it
-  is GIVEN instead of writing the client origin into it: live 4.2.0-13
-  produced "WINRECT: ERR RECT -1091305472 <y> 1920 1137" (y drifted by 46
-  per attempt, size stayed valid) and the same signature explains the
-  misattributed 4.1.0 "stale HWND" origin of -1141505040. `rectSane`
-  refused every garbage read (nothing was ever moved); the `POINT` is now
-  initialized with the client rect's top-left, and the mock build runs the
-  REAL winRect/readWindowRect/rectSane path with a geometry layer that
-  trips the test if an uninitialized point reaches ClientToScreen again.
-- 4.0.0 - MHOVER moves the cursor with SendInput (absolute, virtual desktop,
-  SCREEN coordinates) instead of posting WM_MOUSEMOVE: the live 3.0.0 test
-  proved posted mouse moves never reached LWJGL's mouse position, so the
-  hover landed nowhere and the number-key swap hit whatever the player's real
-  cursor hovered. New MSAVE/MREST save and restore the player's cursor around
-  a flow. Unused commands dropped (MCLICK, MKEYDOWN, MKEYUP).
-- 3.0.0 - original protocol: HELLO/PING/WINRECT/MHOVER(PostMessage, client
-  coords)/MCLICK/MKEY/MKEYDOWN/MKEYUP/MCHAR/SLEEP/QUIT.
-
-## v4.1.0 test hooks (mock build only)
-
-`protocol_test.sh` drives the shared logic through two mock-only commands
-and environment knobs:
-
-- `DIAGDPI <parent> <window> [readback]` - runs the real `dpiPlan()`
-  decision and prints `PLAN target=... verifiable=... readback=...
-  matched=...`;
-- `DIAGNORM <sx> <sy>` - runs the real `normalizeAbsolute()` SendInput
-  math (`N <nx> <ny>`, `ERR RANGE` off-desktop);
-- `AR_MOCK_DESK="vx vy vw vh"` - the virtual desktop metrics (negative
-  origins for multi-monitor tests);
-- `AR_MOCK_ORIGIN="x y"` / `AR_MOCK_RECT="x y w h"` - the client origin /
-  client rect the mock GetClientRect+ClientToScreen produce (invalid
-  geometry tests);
-- `AR_MOCK_MISS="dx dy"` - the modeled cursor lands offset, which must
-  surface as `ERR MOVE` with both points.
-- `AR_MOCK_FOCUS=0` - the Minecraft window is NOT the foreground window;
-  every `MBTN ... 1` (down) must answer `ERR FOCUS` while `MBTN ... 0`
-  (up) still succeeds (a held button can never stay stuck);
-- `AR_MOCK_SENDFAIL=1` - the SendInput button submission fails (`ERR SEND`).
-
-The real build exposes none of these; it verifies itself at runtime via
-the HELLO DPI fields and the MHOVER readback.
+- 5.0.0 - Rust rewrite. Same protocol v4 wire behavior for every existing
+  command (the protocol test carries the same assertions), plus `MLOOK` for
+  the aim assist and the supervisor model: the exe hosts the Armor-Repair
+  Helper Module and the AimAssist Module as isolated workers; a module
+  crash answers `ERR MODULE <name>` and restarts that module without
+  touching the other one. Panics never reach stderr (the mod's bridge
+  merges stderr into the protocol stdout - a stray print would corrupt the
+  pipe).
+- 4.3.0 (C) - `MBTN <L|R|M> <1|0>`: press/release a mouse button with
+  SendInput. A DOWN requires the Minecraft window to be the foreground
+  window (ERR FOCUS otherwise); the UP always succeeds so a held button can
+  never stay stuck.
+- 4.2.0 (C) - `MCHORD <modVk> <keyVk>`: hold modifier, tap key, release
+  modifier - the vanilla Ctrl+Q whole-stack drop as ONE input chord.
+- 4.1.x (C) - DPI awareness verified by readback, WINRECT virtual-desktop
+  metrics, MHOVER arrival readback with a bounded settle poll.
+- 4.0.0 (C) - MHOVER moves the cursor with SendInput (absolute, virtual
+  desktop, SCREEN coordinates) instead of posting WM_MOUSEMOVE; MSAVE/MREST
+  save and restore the player's cursor around a flow.
+- 3.0.0 (C) - original protocol.

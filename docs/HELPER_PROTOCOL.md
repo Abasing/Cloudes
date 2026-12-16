@@ -1,4 +1,4 @@
-# Helper protocol (v4 / 4.3.0)
+# Helper protocol (v4.4 / 5.0.0)
 
 Helper build 4.1.0 verifies its own DPI awareness by readback and its own
 cursor moves by reading the cursor back. The protocol gained diagnostic
@@ -6,6 +6,13 @@ fields (HELLO), virtual-desktop metrics (WINRECT) and a cursor-arrival
 readback (MHOVER); the Java parser accepts both the new and the legacy
 forms, so a mod build always works with the helper build bundled in the
 same jar.
+
+5.0.0 (Rust rewrite) adds `MLOOK` - a real relative mouse move for the
+aim assist - and a supervisor: the exe hosts the Armor-Repair Helper
+Module and the AimAssist Module as isolated workers, and a module crash
+is answered as `ERR MODULE <module>` with that module restarted from
+scratch, so the pipe never desyncs and the other module never notices.
+See [../native/README.md](../native/README.md).
 
 4.3.0 adds `MBTN` - mouse button DOWN/UP as a real SendInput event (the
 bow helper's automated draw and the repair flow's right-click wear-back).
@@ -36,6 +43,7 @@ never reused.
 | `PING` | `PONG` | heartbeat (the bridge pings every 5 s) |
 | `WINRECT` | `OK <x> <y> <w> <h> <mini> <vx> <vy> <vw> <vh>` | the Minecraft window's client rect: `x,y` = client origin in SCREEN coordinates, `w,h` = client size, `mini` = 1 when minimized, `vx/vy/vw/vh` = the virtual desktop metrics in the SAME awareness space (all `-1` when the helper predates 4.1.0). The read runs in the window's own DPI context when it differs from the helper's process default. |
 | `MHOVER <x> <y>` | `OK <ax> <ay> <px> <py>` / `ERR MOVE <x> <y> <ax> <ay>` | move the cursor to SCREEN coordinates `(x,y)` with `SendInput(MOUSEEVENTF_ABSOLUTE \| MOUSEEVENTF_MOVE \| MOUSEEVENTF_VIRTUALDESK)` - a REAL input event through the Windows input stack. Refuses coordinates outside the virtual desktop (`ERR SEND`). v4.1.0: after the move the cursor is READ BACK (`GetCursorPos` + `GetPhysicalCursorPos`); `OK` carries actual + physical position, `ERR MOVE` carries the requested and the actual point when the cursor did not arrive (1 px slack covers normalization rounding). v4.1.1: the readback polls a bounded settle window (~60 ms) instead of sampling exactly once - the injected move is applied by the system input processing a moment after SendInput returns, and an immediate sample can falsely see the pre-move position. |
+| `MLOOK <dx> <dy>` | `OK` / `ERR FOCUS` / `ERR SEND` | 5.0.0 (AimAssist Module): a REAL relative mouse move - `SendInput(MOUSEEVENTF_MOVE)` with RAW mouse counts, exactly the event a physical mouse produces. LWJGL2's grabbed mouse reads these deltas through WM_INPUT raw input, which Windows passes through unaccelerated; the mod converts camera degrees into counts with the game's own sensitivity formula, so the resulting rotation is exact. Like an MBTN DOWN, the move lands wherever the cursor currently is, so it requires the Minecraft window to BE the foreground window (`ERR FOCUS` - an aim adjustment must never spin another application's camera; the mod skips the tick and falls back to its direct path). The AimAssist Module's own crash is answered `ERR MODULE aim` and the module restarts transparently. |
 | `MSAVE` | `OK` | save the current cursor position (once per repair flow) |
 | `MREST` | `OK` | restore the saved cursor position (`ERR NOSAVE` when nothing was saved) |
 | `MKEY <vk> [holdMs]` | `OK` | tap a Windows virtual key: `WM_KEYDOWN` + hold (default 18 ms) + `WM_KEYUP`, posted to the Minecraft window with a proper scancode lParam |
@@ -47,9 +55,11 @@ never reused.
 
 Errors: `ERR ARGS` (malformed), `ERR VK` (invalid virtual key), `ERR SEND`
 (post/move failed or off-desktop), `ERR MOVE` (submitted but the cursor
-did not reach the requested point), `ERR FOCUS` (MBTN down with the
-Minecraft window not foreground), `ERR UNKNOWN` (unknown command),
-`ERR NOWINDOW` / `ERR NOPID` / `ERR CURSOR` / `ERR NOSAVE`.
+did not reach the requested point), `ERR FOCUS` (MBTN down or MLOOK with the Minecraft window not
+foreground), `ERR UNKNOWN` (unknown command), `ERR MODULE <module>`
+(the addressed module crashed - it has been restarted, the command is
+lost, the pipe is in sync), `ERR NOWINDOW` / `ERR NOPID` / `ERR CURSOR` /
+`ERR NOSAVE`.
 
 ## DPI awareness (v4.1.0)
 
@@ -151,9 +161,13 @@ first hover and restored (`MREST`) on every exit path.
 
 ## Testing
 
-`native/protocol_test.sh` builds the mock (`-DHELPER_MOCK`, every Win32
-call logged to stderr) and asserts every response line, the mocked input
-calls, and the refusal paths (off-desktop moves, bad args, bad VKs). Since
+`native/protocol_test.sh` builds the Rust mock (on non-Windows the crate
+compiles its cfg-gated mock Win32 layer automatically; every would-be call
+is logged to stderr) and asserts every response line, the mocked input
+calls, the refusal paths (off-desktop moves, bad args, bad VKs), the MLOOK
+focus/send discipline and the supervisor's crash isolation
+(`DIAGCRASH <module>`), and runs `cargo test` first (the shared math and
+`native/tests/supervisor_test.rs`). Since
 4.1.0 the shared `normalizeAbsolute()` math and the pure `dpiPlan()`
 decision are unit-tested through the mock-only commands `DIAGNORM` /
 `DIAGDPI` (11 DPI cases: all three awareness values, window precedence,

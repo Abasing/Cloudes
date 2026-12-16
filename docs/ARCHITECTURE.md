@@ -41,10 +41,16 @@ headless/                        (NOT in the jar - the end-to-end test rig)
  ├─ HeadlessTest           50+ scenarios / 611 checks driving the REAL NativeFlow
  │                         and the REAL BowHelper engine
  └─ run.sh                 compile + run (also runs in CI on every push)
-native/
- ├─ CloudesHelper.c    the helper exe source (protocol v4)
- ├─ protocol_test.sh       protocol regression test (Linux mock build)
- └─ README.md              build instructions
+native/ (Rust crate - the CloudesHelper exe)
+ ├─ src/main.rs             entry: parent watcher, DPI init, supervisor loop
+ ├─ src/supervisor.rs       routes every line to its module; crash isolation
+ ├─ src/repair.rs           Armor-Repair Helper Module (protocol v4)
+ ├─ src/aim.rs              AimAssist Module (MLOOK - real relative mouse)
+ ├─ src/shared.rs           pure math (normalization, DPI plan, lParam)
+ ├─ src/sys.rs              the Win32 layer (cfg-gated mock for tests)
+ ├─ tests/                  end-to-end supervisor crash-isolation tests
+ ├─ protocol_test.sh        protocol regression test (Linux mock build)
+ └─ README.md               build instructions
 ```
 
 ## The two input modes
@@ -283,7 +289,7 @@ against the simulator's bow model (a player click and the helper's MBTN
 land in the same `mouseButtonEvent`, so the sim cannot tell them apart -
 exactly like vanilla).
 
-## The helper exe
+## The helper exe (Rust, 5.0.0)
 
 See [HELPER_PROTOCOL.md](HELPER_PROTOCOL.md) for the line protocol and
 [../native/README.md](../native/README.md) for builds. Key properties:
@@ -293,9 +299,15 @@ See [HELPER_PROTOCOL.md](HELPER_PROTOCOL.md) for the line protocol and
   dir hid it from users and disk cleanup), spawned with the JVM pid,
   killed by three independent mechanisms (shutdown hook + QUIT, stdin EOF,
   process-handle watcher in the exe);
+- 5.0.0 hosts the Armor-Repair Helper Module and the AimAssist Module as
+  isolated workers behind a supervisor: a module crash is answered
+  `ERR MODULE <module>` and that module restarts from scratch - the pipe
+  never desyncs and the other module keeps working;
 - keyboard input only ever goes to the Minecraft window (pid + `LWJGL`
   window class); mouse moves only ever go to screen coordinates inside the
-  Minecraft window rect and never outside the virtual desktop;
+  Minecraft window rect and never outside the virtual desktop; the aim
+  assist's MLOOK is a relative move and requires the Minecraft window to
+  BE the foreground window;
 - DPI awareness is matched to the Minecraft process so coordinates live in
   one pixel space.
 

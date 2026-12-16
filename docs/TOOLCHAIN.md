@@ -41,20 +41,34 @@ curl -L -O https://services.gradle.org/distributions/gradle-2.14.1-bin.zip
 unzip -q gradle-2.14.1-bin.zip
 ```
 
-### 3. mingw cross compiler (helper exe builds)
+### 3. mingw cross linker (Windows exe builds)
 
 ```bash
 cd /home/z/my-project/tools
 curl -L -o llvm-mingw.tar.xz \
   "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz"
 tar -xf llvm-mingw.tar.xz
-tools/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin/x86_64-w64-mingw32-clang --version
+tools/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin/x86_64-w64-mingw32-gcc --version
 ```
 
 (On CI the workflows just `apt-get install gcc-mingw-w64-x86-64` - any
-mingw-w64 compiler works. The committed exe is an llvm-mingw build.)
+mingw-w64 linker works.)
 
-### 4. Gradle cache (GRADLE_USER_HOME)
+### 4. Rust (the CloudesHelper crate)
+
+```bash
+curl -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
+RUSTUP_HOME=/home/z/tools/rustup CARGO_HOME=/home/z/tools/cargo \
+    sh /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal --no-modify-path
+export RUSTUP_HOME=/home/z/tools/rustup CARGO_HOME=/home/z/tools/cargo
+export PATH=/home/z/tools/cargo/bin:$PATH
+rustup target add x86_64-pc-windows-gnu
+```
+
+The helper crate lives in `native/` of the repo. On non-Windows it builds
+the protocol-test mock automatically (the Win32 layer is cfg-gated).
+
+### 5. Gradle cache (GRADLE_USER_HOME)
 
 Point `GRADLE_USER_HOME` at `/home/z/my-project/armorrepair/gradle-home`.
 That cache holds the whole ForgeGradle pipeline (Minecraft client jar,
@@ -62,7 +76,7 @@ merged+deobfuscated binaries, MCP stable_22 mappings, generated SRGs) and
 makes a full build take ~12 seconds. If the cache is wiped, the first build
 re-downloads and re-decompiles everything (~10-20 min) but still succeeds.
 
-### 5. Build + verify
+### 6. Build + verify
 
 ```bash
 cd /home/z/my-project/armorrepair/ArmorRepair-Forge-1.8.9
@@ -127,20 +141,26 @@ ready) and the `-sources.jar`.
   author its commits and releases as Abasing) can be re-set with
   `python3 /home/z/my-project/scripts/set_abasing_secret.py abasing/armorrepair ABASING_TOKEN`.
 
-## The helper exe
+## The helper exe (Rust)
 
 ```bash
-# real build (replace the resource copy after protocol changes)
-tools/llvm-mingw-*/bin/x86_64-w64-mingw32-clang -O2 -Wall -Wextra -static \
-    -o CloudesHelper.exe native/CloudesHelper.c -luser32
-cp CloudesHelper.exe src/main/resources/assets/armorrepair/native/
+export RUSTUP_HOME=/home/z/tools/rustup CARGO_HOME=/home/z/tools/cargo
+export PATH=/home/z/tools/cargo/bin:/home/z/tools/llvm-mingw-*/bin:$PATH
 
-# protocol regression test (mock build, needs host cc)
-bash native/protocol_test.sh
+# host mock tests (protocol + supervisor + shared math)
+(cd native && bash protocol_test.sh)
+
+# real Windows exe (replace the resource copy after protocol changes)
+(cd native && cargo build --release --target x86_64-pc-windows-gnu \
+    && cp target/x86_64-pc-windows-gnu/release/CloudesHelper.exe \
+          ../src/main/resources/assets/armorrepair/native/)
 ```
 
-CI runs the same checks (protocol test + mingw compile) on every pull
-request and every develop push.
+With llvm-mingw the link needs its unwind library (empty libgcc stubs +
+`-C link-arg=-lunwind`); with gcc-mingw-w64 (CI) no extra flags are needed.
+
+CI runs the same checks (cargo test + protocol test + windows exe compile)
+on every pull request and every develop push.
 
 ## The headless test rig
 
