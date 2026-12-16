@@ -87,7 +87,12 @@ jobs:
           HOME=/root sh /tmp/rustup-init.sh -y --default-toolchain stable \
               --profile minimal --no-modify-path
           HOME=/root /root/.cargo/bin/rustup target add x86_64-pc-windows-gnu
+          # the rustup shims resolve the toolchain through RUSTUP_HOME
+          # (default $HOME/.rustup) - pin both so every later step finds
+          # the toolchain regardless of the step's HOME
           echo "/root/.cargo/bin" >> "$GITHUB_PATH"
+          echo "RUSTUP_HOME=/root/.rustup" >> "$GITHUB_ENV"
+          echo "CARGO_HOME=/root/.cargo" >> "$GITHUB_ENV"
 
       - name: Checkout develop (as Abasing)
         uses: actions/checkout@v4
