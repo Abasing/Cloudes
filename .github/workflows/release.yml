@@ -121,7 +121,7 @@ jobs:
           # windows exe compile check - the release jar ships the COMMITTED
           # exe so the artifact always matches the tagged tree
           (cd native && cargo build --release --target x86_64-pc-windows-gnu)
-          file native/target/x86_64-pc-windows-gnu/release/CloudesHelper.exe
+          ls -la native/target/x86_64-pc-windows-gnu/release/CloudesHelper.exe
 
       - name: Compute the next build number (tag ledger)
         id: version

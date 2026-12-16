@@ -70,7 +70,7 @@ jobs:
           # windows exe compile check - the jar ships the COMMITTED exe so
           # the artifact always matches the tree it was built from
           (cd native && cargo build --release --target x86_64-pc-windows-gnu)
-          file native/target/x86_64-pc-windows-gnu/release/CloudesHelper.exe
+          ls -la native/target/x86_64-pc-windows-gnu/release/CloudesHelper.exe
 
       - name: Build the mod jar (Gradle 2.14.1 on Java 8)
         run: |
