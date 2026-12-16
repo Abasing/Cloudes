@@ -75,7 +75,7 @@ public class AimAssistGui extends GuiScreen {
       int startY = 50;
       GlStateManager.pushMatrix();
       GlStateManager.scale(2.0F, 2.0F, 2.0F);
-      this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.GOLD + "MOG-AIMASSIST", centerX / 2, 15, 16777215);
+      this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.GOLD + "Cloudes AimAssist", centerX / 2, 15, 16777215);
       GlStateManager.popMatrix();
       this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.WHITE + "Aim Assist Configuration", centerX, startY - 10, 16777215);
       String statusText = AimHelper.aimAssistEnabled ? EnumChatFormatting.GREEN + "ENABLED" : EnumChatFormatting.RED + "DISABLED";
@@ -128,7 +128,7 @@ public class AimAssistGui extends GuiScreen {
          case 15:
             this.applySettings();
             this.mc.thePlayer.addChatMessage(new ChatComponentText(
-                    EnumChatFormatting.GREEN + "[MOG-AIMASSIST] Settings applied!"));
+                    EnumChatFormatting.GREEN + "[Cloudes] Settings applied!"));
             break;
          case 16:
             this.mc.displayGuiScreen(null);
@@ -156,7 +156,7 @@ public class AimAssistGui extends GuiScreen {
                  Float.parseFloat(this.horizontalField.getText()), 0.0F, 2.0F);
       } catch (NumberFormatException e) {
          this.mc.thePlayer.addChatMessage(new ChatComponentText(
-                 EnumChatFormatting.RED + "[MOG-AIMASSIST] Invalid number format!"));
+                 EnumChatFormatting.RED + "[Cloudes] Invalid number format!"));
          return;
       }
       // v4.4.0: persistence - the applied settings survive the restart

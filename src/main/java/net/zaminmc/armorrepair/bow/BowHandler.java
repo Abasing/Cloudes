@@ -180,7 +180,7 @@ public final class BowHandler {
                 public void run() {
                     if (mc.thePlayer != null) {
                         mc.thePlayer.addChatMessage(new ChatComponentText(
-                                color + "[AR] " + EnumChatFormatting.WHITE + message));
+                                color + "[Cloudes] " + EnumChatFormatting.WHITE + message));
                     }
                 }
             };

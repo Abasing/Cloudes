@@ -13,10 +13,10 @@ import java.util.Date;
  * v4.5.0 THE CLIENT-SIDE DEBUG LOG - the mod's own log file, saved exactly
  * the way Minecraft saves latest.log:
  *
- *   <gameDir>/logs/armorrepair-latest.log          (plain text, this session)
+ *   <gameDir>/logs/cloudes-latest.log          (plain text, this session)
  *   <gameDir>/logs/armorrepair-YYYY-MM-DD-N.log.gz (rotated history archives)
  *
- * On every game start the previous armorrepair-latest.log is gzip-rotated
+ * On every game start the previous cloudes-latest.log is gzip-rotated
  * into a dated archive (Minecraft's Log4J rotation model), so the full
  * history of every session stays trackable. The file records EVERYTHING,
  * big to tiny, regardless of the /armorrepair debug switch (that switch
@@ -65,7 +65,7 @@ public final class DebugLog {
                 if (!logsDir.exists()) {
                     logsDir.mkdirs();
                 }
-                latestFile = new File(logsDir, "armorrepair-latest.log");
+                latestFile = new File(logsDir, "cloudes-latest.log");
                 rotateExisting();
                 writer = new PrintWriter(new OutputStreamWriter(
                         new FileOutputStream(latestFile, true),
@@ -130,7 +130,7 @@ public final class DebugLog {
         }
     }
 
-    /** gzip the previous armorrepair-latest.log into armorrepair-DATE-N.log.gz. */
+    /** gzip the previous cloudes-latest.log into cloudes-DATE-N.log.gz. */
     private static void rotateExisting() {
         if (latestFile == null || !latestFile.exists()
                 || latestFile.length() == 0) {

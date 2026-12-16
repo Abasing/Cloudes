@@ -23,7 +23,7 @@ its pre-move position and answer a false `ERR MOVE` (the live 4.2.0-17 run:
 itself is unchanged - a genuinely non-arriving move still answers
 `ERR MOVE` after the settle window.
 
-The ArmorRepairHelper exe speaks one command per line on stdin, one
+The CloudesHelper exe speaks one command per line on stdin, one
 response line on stdout. The Java side (`HelperBridge`) sends, the exe
 answers. Commands are strictly sequential: one line in, one line out. If a
 response ever times out (2.5 s) the bridge declares the helper dead, kills

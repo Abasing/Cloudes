@@ -44,7 +44,7 @@ import net.zaminmc.armorrepair.helper.WinKeys;
  * It still runs the two input modes (config "inputMode"):
  *
  *   exe    (default) the brain hands each repair flow to {@link NativeFlow},
- *          which drives the game through the EXTERNAL ArmorRepairHelper exe:
+ *          which drives the game through the EXTERNAL CloudesHelper exe:
  *          real window input (E key, hotbar digits, chat typing, hover)
  *          posted into the MC window; the vanilla client builds every packet.
  *          The mod only READS state to verify the steps.
@@ -686,7 +686,7 @@ public class ArmorRepairHandler {
             public void run() {
                 if (mc.thePlayer != null) {
                     mc.thePlayer.addChatMessage(new ChatComponentText(
-                            color + "[AR] " + EnumChatFormatting.WHITE + message));
+                            color + "[Cloudes] " + EnumChatFormatting.WHITE + message));
                 }
             }
         };

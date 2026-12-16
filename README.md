@@ -1,9 +1,9 @@
-# ArmorRepair (Forge 1.8.9)
+# Cloudes (Forge 1.8.9)
 
 [![build](https://github.com/Abasing/armorrepair/actions/workflows/build.yml/badge.svg)](https://github.com/Abasing/armorrepair/actions/workflows/build.yml)
 [![release](https://github.com/Abasing/armorrepair/actions/workflows/release.yml/badge.svg)](https://github.com/Abasing/armorrepair/actions/workflows/release.yml)
 
-Client-side armor repair for Forge 1.8.9 with three modes - pick one with
+Client-side armor repair (the Cloudes mod) for Forge 1.8.9 with three modes - pick one with
 `/armorrepair mode manual|semi|full`:
 
 - **manual** (default) - press the repair key (default **Y**, twice - see the
@@ -249,8 +249,8 @@ replay success rate) and survives restarts and `/armorrepair reload`.
 ## The client-side debug log
 
 The mod keeps its own log exactly the way Minecraft keeps `latest.log`:
-`logs/armorrepair-latest.log` for the running session and a gzipped
-`logs/armorrepair-YYYY-MM-DD-N.log.gz` archive per game start (one archive
+`logs/cloudes-latest.log` for the running session and a gzipped
+`logs/cloudes-YYYY-MM-DD-N.log.gz` archive per game start (one archive
 per launch - the history stays on disk). It records EVERYTHING, big to
 tiny, ALWAYS - the `/armorrepair debug` switch only controls the console:
 
@@ -509,7 +509,7 @@ command goes out through the identical chat-Enter packet directly.
 | `mode` | show or switch the repair mode: `manual` / `semi` / `full` (persisted) |
 | `qol` | show or toggle the input QoL guards: `chat`, `chests`, `cinematic` (persisted) |
 | `profile [on\|off\|reset]` | the manual-mode profiling: show the learned delay/samples/replay rate, toggle the replay, or forget everything (persisted) |
-| `log` | print the path of the client-side debug log (`logs/armorrepair-latest.log` + the dated `.gz` history) |
+| `log` | print the path of the client-side debug log (`logs/cloudes-latest.log` + the dated `.gz` history) |
 | `debug [on\|off]` | toggle the verbose console narrative (default off, persisted) |
 | `safety [on\|off]` | toggle the double-press requirement (default on, persisted) |
 | `on` / `off` | enable/disable the keybind and `/armorrepair repair` |
@@ -586,7 +586,7 @@ see one, are configs Forge set aside as unreadable in a past crash - with
   mode for that flow (a console-log note since 4.3.1, no chat noise).
 - Antivirus note: the helper is an unsigned ~75 KB binary that moves the
   cursor and posts window input; some AVs may flag it. Whitelist
-  `<gameDir>/config/armorrepair/ArmorRepairHelper.exe` (or the mod jar) if
+  `<gameDir>/config/armorrepair/CloudesHelper.exe` (or the mod jar) if
   it gets quarantined - `/armorrepair status` shows whether it is running,
   `/armorrepair restart` retries. The exe lives in the mod's config folder
   (NOT a temp dir), with a README.txt next to it explaining what it is.
@@ -603,11 +603,11 @@ uses):
 
 The helper exe is committed under
 `src/main/resources/assets/armorrepair/native/` and bundled automatically.
-Rebuild it from `native/ArmorRepairHelper.c` when the protocol changes:
+Rebuild it from `native/CloudesHelper.c` when the protocol changes:
 
 ```
 x86_64-w64-mingw32-clang -O2 -Wall -Wextra -static \
-    -o ArmorRepairHelper.exe native/ArmorRepairHelper.c -luser32
+    -o CloudesHelper.exe native/CloudesHelper.c -luser32
 bash native/protocol_test.sh        # protocol regression test (mock build)
 bash headless/run.sh                # headless END-TO-END test (680 checks:
                                     #   the real flow engine vs the simulator)

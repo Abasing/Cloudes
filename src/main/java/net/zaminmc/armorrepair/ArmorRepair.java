@@ -99,7 +99,7 @@ import org.apache.logging.log4j.Logger;
  * v3.0.0 INPUT ARCHITECTURE (Abaser-style, at the server owner's request):
  * by default (inputMode=exe) the swaps and the cursor are performed by the
  * mod's small external helper exe (assets/armorrepair/native/
- * ArmorRepairHelper.exe, unpacked to <gameDir>/config/armorrepair/, started
+ * CloudesHelper.exe, unpacked to <gameDir>/config/armorrepair/, started
  * with the JVM pid, auto-killed when Minecraft exits by three independent
  * mechanisms) - real window messages for the E key and the hotbar digit
  * keys, a real SendInput move for the hover. The macro key press is the
@@ -114,7 +114,7 @@ import org.apache.logging.log4j.Logger;
      acceptedMinecraftVersions = "[1.8.9]", clientSideOnly = true)
 public class ArmorRepair {
     public static final String MODID = "armorrepair";
-    public static final String NAME = "ArmorRepair";
+    public static final String NAME = "Cloudes";
     public static final String VERSION = "4.7.0";
 
     public static final Logger LOGGER = LogManager.getLogger(NAME);
@@ -126,7 +126,7 @@ public class ArmorRepair {
      * bookkeeping) - console + the client-side debug log file.
      */
     public static void note(String message) {
-        LOGGER.info("[AR] " + message);
+        LOGGER.info("[Cloudes] " + message);
         DebugLog.log("brain", message);
     }
 
@@ -136,7 +136,7 @@ public class ArmorRepair {
         // rotated Minecraft-style on every start (the history archives stay)
         DebugLog.init(event.getModConfigurationDirectory().getParentFile());
         ArmorRepairConfig.init(event.getModConfigurationDirectory());
-        DebugLog.log("mod", "ArmorRepair " + VERSION + " preInit - config dir "
+        DebugLog.log("mod", "Cloudes " + VERSION + " preInit - config dir "
                 + event.getModConfigurationDirectory().getAbsolutePath());
     }
 
@@ -185,7 +185,7 @@ public class ArmorRepair {
                     public void run() {
                         String err = HelperBridge.ensureAlive();
                         if (err != null) {
-                            LOGGER.warn("[helper] could not start the ArmorRepairHelper exe: "
+                            LOGGER.warn("[helper] could not start the CloudesHelper exe: "
                                     + err + " - repair flows will use the packet fallback");
                         }
                     }
@@ -204,11 +204,11 @@ public class ArmorRepair {
                 }
             }, "ArmorRepair-Shutdown"));
 
-            LOGGER.info("ArmorRepair " + VERSION + " loaded (client-side only, input mode: "
+            LOGGER.info("Cloudes " + VERSION + " loaded (client-side only, input mode: "
                     + ArmorRepairConfig.inputMode + ", repair key: " + RepairKeybind.name()
                     + ", macro key: " + RepairMacro.name()
                     + "). " + ArmorRepairConfig.summary());
-            DebugLog.log("mod", "ArmorRepair " + VERSION + " loaded - "
+            DebugLog.log("mod", "Cloudes " + VERSION + " loaded - "
                     + ArmorRepairConfig.summary());
         }
     }

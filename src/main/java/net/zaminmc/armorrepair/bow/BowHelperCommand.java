@@ -123,7 +123,7 @@ public class BowHelperCommand extends CommandBase {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer != null) {
             mc.thePlayer.addChatMessage(new ChatComponentText(
-                    EnumChatFormatting.GRAY + "[AR] " + EnumChatFormatting.WHITE + message));
+                    EnumChatFormatting.GRAY + "[Cloudes] " + EnumChatFormatting.WHITE + message));
         }
     }
 }

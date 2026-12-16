@@ -1,5 +1,5 @@
 #!/bin/bash
-# Protocol test for the ArmorRepairHelper mock build (HELPER_MOCK).
+# Protocol test for the CloudesHelper mock build (HELPER_MOCK).
 # Feeds every protocol command plus malformed/unknown lines and asserts the
 # exact response; every would-be Win32 call is verified on stderr.
 #
@@ -16,7 +16,7 @@ set -u
 cd "$(dirname "$0")"
 
 echo "== building mock helper =="
-cc -DHELPER_MOCK -O2 -Wall -Wextra -Werror -o helper_mock ArmorRepairHelper.c || exit 1
+cc -DHELPER_MOCK -O2 -Wall -Wextra -Werror -o helper_mock CloudesHelper.c || exit 1
 
 OUT=$(mktemp)
 ERR=$(mktemp)

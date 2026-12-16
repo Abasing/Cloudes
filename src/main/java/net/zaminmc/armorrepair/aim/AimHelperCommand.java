@@ -103,7 +103,7 @@ public class AimHelperCommand extends CommandBase {
             return;
         }
         if ("status".equals(sub)) {
-            say(sender, "AimHelper (in ArmorRepair " + net.zaminmc.armorrepair.ArmorRepair.VERSION
+            say(sender, "AimHelper (in Cloudes " + net.zaminmc.armorrepair.ArmorRepair.VERSION
                     + "): " + (AimHelper.aimAssistEnabled
                         ? EnumChatFormatting.GREEN + "ENABLED"
                         : EnumChatFormatting.RED + "DISABLED")
@@ -163,6 +163,6 @@ public class AimHelperCommand extends CommandBase {
 
     private static void say(ICommandSender sender, String text) {
         sender.addChatMessage(new ChatComponentText(
-                EnumChatFormatting.AQUA + "[AR] " + EnumChatFormatting.WHITE + text));
+                EnumChatFormatting.AQUA + "[Cloudes] " + EnumChatFormatting.WHITE + text));
     }
 }

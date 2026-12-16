@@ -114,7 +114,7 @@ import net.zaminmc.armorrepair.RepairBrain;
  */
 public final class NativeFlow implements Runnable {
 
-    private static final Logger LOG = LogManager.getLogger("ArmorRepair");
+    private static final Logger LOG = LogManager.getLogger("Cloudes");
 
     /**
      * Chat lines the handler captured. v4.2.2: the hold-only flow sends no

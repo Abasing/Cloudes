@@ -245,7 +245,7 @@ public final class ArmorRepairConfig {
                 + "invisible clicks.");
         inputMode = c.getString("inputMode", "general", inputMode,
                 "v3.0.0 input architecture:\n"
-                        + "  exe    - the external ArmorRepairHelper exe (unpacked and owned\n"
+                        + "  exe    - the external CloudesHelper exe (unpacked and owned\n"
                         + "          by this mod, killed automatically when Minecraft exits)\n"
                         + "          performs every game-visible input by posting real window\n"
                         + "          messages into the Minecraft window: E key, hotbar digit\n"

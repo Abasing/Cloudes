@@ -41,7 +41,7 @@ export GRADLE_USER_HOME=<path-to-cache>
   (`.github/workflows/release.yml`) - small, complete pushes keep the
   release notes readable. Add `[skip ci]` to a commit's subject to postpone
   the release to the next push.
-- Helper exe protocol changes: update `native/ArmorRepairHelper.c`, its
+- Helper exe protocol changes: update `native/CloudesHelper.c`, its
   header comment and `docs/HELPER_PROTOCOL.md` together, rebuild the exe
   into `src/main/resources/assets/armorrepair/native/`, and extend
   `native/protocol_test.sh`. The test runs in CI on every pull request.

@@ -45,7 +45,7 @@ import org.apache.logging.log4j.Logger;
  */
 public final class DiagnoseFlow implements Runnable {
 
-    private static final Logger LOG = LogManager.getLogger("ArmorRepair");
+    private static final Logger LOG = LogManager.getLogger("Cloudes");
 
     /** Same budget the repair flow gives one aim + verify window. */
     private static final long HOVER_VERIFY_MS = 600;

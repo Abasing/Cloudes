@@ -1,6 +1,6 @@
-# ArmorRepairHelper (native input bridge)
+# CloudesHelper (native input bridge)
 
-`ArmorRepairHelper.c` is the external helper exe the mod unpacks from its jar
+`CloudesHelper.c` is the external helper exe the mod unpacks from its jar
 and drives over stdin/stdout. It exists because ArmorRepair's exe input mode
 performs every game-visible action as REAL input at the OS/window level - the
 vanilla client then builds and sends every packet itself. The full
@@ -14,17 +14,17 @@ process, `NativeFlow` drives a repair flow through it).
 Real Windows x64 exe (statically linked, only user32):
 
     x86_64-w64-mingw32-clang -O2 -Wall -Wextra -static \
-        -o ArmorRepairHelper.exe ArmorRepairHelper.c -luser32
+        -o CloudesHelper.exe CloudesHelper.c -luser32
 
 Any mingw-w64 toolchain works (llvm-mingw or gcc-mingw-w64). The exe is
-committed to `src/main/resources/assets/armorrepair/native/ArmorRepairHelper.exe`
+committed to `src/main/resources/assets/armorrepair/native/CloudesHelper.exe`
 and bundled into the mod jar by the normal Gradle build - rebuild it whenever
 the protocol changes and copy it there.
 
 Mock build for protocol tests on Linux (every would-be Win32 call is logged
 to stderr):
 
-    cc -DHELPER_MOCK -O2 -Wall -Wextra -Werror -o helper_mock ArmorRepairHelper.c
+    cc -DHELPER_MOCK -O2 -Wall -Wextra -Werror -o helper_mock CloudesHelper.c
 
 Protocol regression test (builds the mock, asserts every response line and
 mocked Win32 call):

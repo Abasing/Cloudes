@@ -132,8 +132,8 @@ ready) and the `-sources.jar`.
 ```bash
 # real build (replace the resource copy after protocol changes)
 tools/llvm-mingw-*/bin/x86_64-w64-mingw32-clang -O2 -Wall -Wextra -static \
-    -o ArmorRepairHelper.exe native/ArmorRepairHelper.c -luser32
-cp ArmorRepairHelper.exe src/main/resources/assets/armorrepair/native/
+    -o CloudesHelper.exe native/CloudesHelper.c -luser32
+cp CloudesHelper.exe src/main/resources/assets/armorrepair/native/
 
 # protocol regression test (mock build, needs host cc)
 bash native/protocol_test.sh

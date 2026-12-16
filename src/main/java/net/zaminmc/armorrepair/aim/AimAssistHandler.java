@@ -76,7 +76,7 @@ public class AimAssistHandler {
       // config to the new targeting (both-off -> players-only)
       if (AimAssistConfig.consumeTargetingNotice()) {
          mc.thePlayer.addChatMessage(new ChatComponentText(
-               EnumChatFormatting.AQUA + "[AR] " + EnumChatFormatting.WHITE
+               EnumChatFormatting.AQUA + "[Cloudes] " + EnumChatFormatting.WHITE
                + "AimHelper targeting updated: players only now - villagers"
                + " and NPCs are never targeted. Press H to adjust."));
       }
@@ -145,7 +145,7 @@ public class AimAssistHandler {
             || mc.objectMouseOver.typeOfHit != MovingObjectPosition.MovingObjectType.ENTITY
             || !(mc.objectMouseOver.entityHit instanceof EntityPlayer)) {
          mc.thePlayer.addChatMessage(new ChatComponentText(
-               EnumChatFormatting.GRAY + "[AR] point your crosshair at the player"
+               EnumChatFormatting.GRAY + "[Cloudes] point your crosshair at the player"
                      + " first, then press " + keyName(AimHelper.ignoreKey)
                      + " to ignore/unignore them"));
          return;
@@ -153,7 +153,7 @@ public class AimAssistHandler {
       EntityPlayer hit = (EntityPlayer) mc.objectMouseOver.entityHit;
       if (this.isNpc(hit)) {
          mc.thePlayer.addChatMessage(new ChatComponentText(
-               EnumChatFormatting.GRAY + "[AR] that is not a real player - NPCs"
+               EnumChatFormatting.GRAY + "[Cloudes] that is not a real player - NPCs"
                      + " are never targeted anyway"));
          return;
       }
@@ -162,12 +162,12 @@ public class AimAssistHandler {
       if (nowIgnored) {
          AimHelper.config.addIgnored(name);
          mc.thePlayer.addChatMessage(new ChatComponentText(
-               EnumChatFormatting.GREEN + "[AR] " + EnumChatFormatting.WHITE + name
+               EnumChatFormatting.GREEN + "[Cloudes] " + EnumChatFormatting.WHITE + name
                      + " is now ignored - the aim assist will not target them"));
       } else {
          AimHelper.config.removeIgnored(name);
          mc.thePlayer.addChatMessage(new ChatComponentText(
-               EnumChatFormatting.GREEN + "[AR] " + EnumChatFormatting.WHITE + name
+               EnumChatFormatting.GREEN + "[Cloudes] " + EnumChatFormatting.WHITE + name
                      + " can be targeted again"));
       }
       AimHelper.config.save(ArmorRepairConfig.getConfigFile());

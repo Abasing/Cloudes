@@ -56,7 +56,7 @@ import net.zaminmc.armorrepair.helper.HelperBridge;
  *           presses a digit, swaps an item, sends /repair hand or changes
  *           the selected hotbar slot - nothing can be repaired or moved.
  *   reload  re-read config/armorrepair.cfg
- *   restart (v3.0.0) restart the ArmorRepairHelper exe
+ *   restart (v3.0.0) restart the CloudesHelper exe
  */
 public class ArmorRepairCommand extends CommandBase {
 
@@ -100,7 +100,7 @@ public class ArmorRepairCommand extends CommandBase {
         // v4.5.0: every command invocation lands in the debug log file
         DebugLog.log("cmd", "/armorrepair " + joinArgs(args));
         if ("status".equals(sub)) {
-            say(sender, EnumChatFormatting.GRAY + "ArmorRepair " + ArmorRepair.VERSION
+            say(sender, EnumChatFormatting.GRAY + "Cloudes " + ArmorRepair.VERSION
                     + EnumChatFormatting.WHITE + " state: " + brain.stateName()
                     + (brain.isRuntimeEnabled() ? "" : EnumChatFormatting.RED + " [disabled]"));
             int cd = brain.getCooldownRemaining();
@@ -137,7 +137,7 @@ public class ArmorRepairCommand extends CommandBase {
         } else if ("on".equals(sub) || "off".equals(sub)) {
             boolean v = "on".equals(sub);
             brain.setRuntimeEnabled(v);
-            say(sender, "ArmorRepair " + (v ? "enabled" : "disabled") + ".");
+            say(sender, "Cloudes " + (v ? "enabled" : "disabled") + ".");
         } else if ("repair".equals(sub)) {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc == null || mc.thePlayer == null) {
@@ -312,7 +312,7 @@ public class ArmorRepairCommand extends CommandBase {
             }
         } else if ("reload".equals(sub)) {
             mod.getHandler().reloadConfig();
-            say(sender, "ArmorRepair config reloaded: " + ArmorRepairConfig.summary());
+            say(sender, "Cloudes config reloaded: " + ArmorRepairConfig.summary());
         } else if ("restart".equals(sub)) {
             HelperBridge.stop();
             String err = HelperBridge.ensureAlive();
@@ -403,6 +403,6 @@ public class ArmorRepairCommand extends CommandBase {
 
     private static void say(ICommandSender sender, String text) {
         sender.addChatMessage(new ChatComponentText(
-                EnumChatFormatting.AQUA + "[AR] " + EnumChatFormatting.WHITE + text));
+                EnumChatFormatting.AQUA + "[Cloudes] " + EnumChatFormatting.WHITE + text));
     }
 }

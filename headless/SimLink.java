@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * THE FAKE EXE - the headless twin of the ArmorRepairHelper. Implements
+ * THE FAKE EXE - the headless twin of the CloudesHelper. Implements
  * {@link HelperLink}: every command the REAL flow engine sends is applied
  * to the {@link SimGame} through the {@link WinPump} with the same OS-level
  * semantics the real exe has (a key press is a WM_KEYDOWN/WM_KEYUP pair

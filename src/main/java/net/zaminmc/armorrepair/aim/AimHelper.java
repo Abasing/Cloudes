@@ -72,12 +72,12 @@ public final class AimHelper {
      * Called once from the mod's init phase.
      */
     public static void register() {
-        toggleKey = new KeyBinding("Toggle Aim Assist", Keyboard.KEY_G, "MOG-AIMASSIST");
-        guiKey = new KeyBinding("Open Aim Assist GUI", Keyboard.KEY_H, "MOG-AIMASSIST");
+        toggleKey = new KeyBinding("Toggle Aim Assist", Keyboard.KEY_G, "Cloudes AimAssist");
+        guiKey = new KeyBinding("Open Aim Assist GUI", Keyboard.KEY_H, "Cloudes AimAssist");
         pauseKey = new KeyBinding("Hold to pause the aim assist", Keyboard.KEY_V,
-                "MOG-AIMASSIST");
+                "Cloudes AimAssist");
         ignoreKey = new KeyBinding("Toggle ignore for the player in your crosshair",
-                Keyboard.KEY_B, "MOG-AIMASSIST");
+                Keyboard.KEY_B, "Cloudes AimAssist");
         ClientRegistry.registerKeyBinding(toggleKey);
         ClientRegistry.registerKeyBinding(guiKey);
         ClientRegistry.registerKeyBinding(pauseKey);
@@ -110,8 +110,8 @@ public final class AimHelper {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.thePlayer != null) {
                 mc.thePlayer.addChatMessage(new ChatComponentText(aimAssistEnabled
-                        ? EnumChatFormatting.GREEN + "[MOG-AIMASSIST] Aim Assist ENABLED"
-                        : EnumChatFormatting.RED + "[MOG-AIMASSIST] Aim Assist DISABLED"));
+                        ? EnumChatFormatting.GREEN + "[Cloudes] Aim Assist ENABLED"
+                        : EnumChatFormatting.RED + "[Cloudes] Aim Assist DISABLED"));
             }
         }
 

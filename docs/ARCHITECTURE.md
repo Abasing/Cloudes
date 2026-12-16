@@ -42,7 +42,7 @@ headless/                        (NOT in the jar - the end-to-end test rig)
  │                         and the REAL BowHelper engine
  └─ run.sh                 compile + run (also runs in CI on every push)
 native/
- ├─ ArmorRepairHelper.c    the helper exe source (protocol v4)
+ ├─ CloudesHelper.c    the helper exe source (protocol v4)
  ├─ protocol_test.sh       protocol regression test (Linux mock build)
  └─ README.md              build instructions
 ```
@@ -289,7 +289,7 @@ See [HELPER_PROTOCOL.md](HELPER_PROTOCOL.md) for the line protocol and
 [../native/README.md](../native/README.md) for builds. Key properties:
 
 - owned by the mod: unpacked from the jar into the mod's config folder
-  (`<gameDir>/config/armorrepair/ArmorRepairHelper.exe`, v4.1.0 - a temp
+  (`<gameDir>/config/armorrepair/CloudesHelper.exe`, v4.1.0 - a temp
   dir hid it from users and disk cleanup), spawned with the JVM pid,
   killed by three independent mechanisms (shutdown hook + QUIT, stdin EOF,
   process-handle watcher in the exe);

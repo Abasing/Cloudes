@@ -7,7 +7,7 @@ import org.lwjgl.input.Keyboard;
 /**
  * Maps LWJGL2 key codes (DirectInput/AT Set 1 scancodes, what
  * {@code KeyBinding.getKeyCode()} returns in 1.8.9) to the Windows virtual
- * key codes the ArmorRepairHelper exe posts.
+ * key codes the CloudesHelper exe posts.
  *
  * LWJGL2 maps a posted WM_KEYDOWN back to an LWJGL keycode from the VIRTUAL
  * KEY (wParam) - WindowsKeycodes.mapVirtualKeyToLWJGLCode is a pure VK->KEY

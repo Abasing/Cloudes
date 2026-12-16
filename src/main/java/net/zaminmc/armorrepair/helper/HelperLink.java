@@ -2,7 +2,7 @@ package net.zaminmc.armorrepair.helper;
 
 /**
  * The seam between the pure exe-flow engine ({@link NativeFlow}) and the
- * external ArmorRepairHelper exe. Everything the flow DOES to the game goes
+ * external CloudesHelper exe. Everything the flow DOES to the game goes
  * through here as REAL input the exe posts at the OS level - the flow never
  * sends a packet, opens a screen or moves the cursor itself.
  *

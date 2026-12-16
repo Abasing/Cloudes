@@ -411,7 +411,7 @@ public final class RepairBrain {
          */
         public final boolean guiAssist;
         /**
-         * v3.0.0: run the repair flow through the external ArmorRepairHelper
+         * v3.0.0: run the repair flow through the external CloudesHelper
          * exe. The helper posts REAL window input (E key, hotbar digit keys,
          * chat typing) into the Minecraft window; the vanilla client builds
          * and sends every packet itself. false = legacy packet mode

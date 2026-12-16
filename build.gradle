@@ -11,7 +11,7 @@ apply plugin: 'net.minecraftforge.gradle.forge'
 
 version = '4.7.0-55'
 group = 'net.zaminmc'
-archivesBaseName = 'ArmorRepair'
+archivesBaseName = 'Cloudes'
 
 sourceCompatibility = targetCompatibility = '1.8'
 
