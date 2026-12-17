@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for considering a contribution. ArmorRepair is a small, safety-first
+Thanks for considering a contribution. Cloudes is a small, safety-first
 mod - most of the code exists to guarantee that a repair flow can never
 lose or shuffle the player's items. Please read
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing the flow code,
@@ -41,21 +41,25 @@ export GRADLE_USER_HOME=<path-to-cache>
   (`.github/workflows/release.yml`) - small, complete pushes keep the
   release notes readable. Add `[skip ci]` to a commit's subject to postpone
   the release to the next push.
-- Helper exe protocol changes: update `native/CloudesHelper.c`, its
-  header comment and `docs/HELPER_PROTOCOL.md` together, rebuild the exe
-  into `src/main/resources/assets/armorrepair/native/`, and extend
-  `native/protocol_test.sh`. The test runs in CI on every pull request.
+- Helper exe protocol changes: update the Rust crate in `native/`
+  (`src/*.rs` + the protocol doc in `docs/HELPER_PROTOCOL.md`), extend
+  `native/protocol_test.sh` and `tests/supervisor_test.rs`, and ship the
+  rebuilt exe into `src/main/resources/assets/armorrepair/native/`. The
+  tests run in CI on every pull request.
 
 ## Before opening a pull request
 
 ```bash
+(cd native && cargo test)             # helper unit + crash-isolation tests
 bash native/protocol_test.sh          # helper protocol regression
 ./gradlew --no-daemon build           # the mod jar
+bash headless/run.sh                  # headless end-to-end suite
 ```
 
-CI runs both plus a mingw compile check on every pull request and every
-push to `main`. If you changed flow behavior, describe how you verified it
-against a real server (`/armorrepair test` prints a full narrated verdict).
+CI runs all of these plus a mingw compile check on every pull request
+targeting `develop` (and on pushes to `master`). If you changed flow
+behavior, describe how you verified it against a real server
+(`/armorrepair test` prints a full narrated verdict).
 
 ## Reporting bugs
 
