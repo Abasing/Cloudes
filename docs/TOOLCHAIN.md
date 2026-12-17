@@ -8,9 +8,9 @@ a mingw cross compiler, plus the cache that makes builds fast.
 ## Quick start (when /home/z/my-project still has `tools/` and `gradle-home/`)
 
 ```bash
-cd /home/z/my-project/armorrepair/ArmorRepair-Forge-1.8.9
+cd /home/z/my-project/repo
 export JAVA_HOME=/home/z/my-project/tools/jdk8u514-b01
-export GRADLE_USER_HOME=/home/z/my-project/armorrepair/gradle-home
+export GRADLE_USER_HOME=/home/z/my-project/gradle-home
 /home/z/my-project/tools/gradle-2.14.1/bin/gradle -p . --no-daemon build
 # jar: build/libs/ArmorRepair-<version>.jar
 ```
@@ -70,7 +70,7 @@ the protocol-test mock automatically (the Win32 layer is cfg-gated).
 
 ### 5. Gradle cache (GRADLE_USER_HOME)
 
-Point `GRADLE_USER_HOME` at `/home/z/my-project/armorrepair/gradle-home`.
+Point `GRADLE_USER_HOME` at `/home/z/my-project/gradle-home`.
 That cache holds the whole ForgeGradle pipeline (Minecraft client jar,
 merged+deobfuscated binaries, MCP stable_22 mappings, generated SRGs) and
 makes a full build take ~12 seconds. If the cache is wiped, the first build
@@ -79,9 +79,9 @@ re-downloads and re-decompiles everything (~10-20 min) but still succeeds.
 ### 6. Build + verify
 
 ```bash
-cd /home/z/my-project/armorrepair/ArmorRepair-Forge-1.8.9
+cd /home/z/my-project/repo
 export JAVA_HOME=/home/z/my-project/tools/jdk8u514-b01
-export GRADLE_USER_HOME=/home/z/my-project/armorrepair/gradle-home
+export GRADLE_USER_HOME=/home/z/my-project/gradle-home
 /home/z/my-project/tools/gradle-2.14.1/bin/gradle -p . --no-daemon build
 ```
 
@@ -109,8 +109,9 @@ ready) and the `-sources.jar`.
 - **Decompiled vanilla sources for API questions**: the deobfuscated
   binaries live in
   `gradle-home/caches/minecraft/net/minecraftforge/forge/1.8.9-11.15.1.2318-1.8.9/stable/22/forgeBin-*.jar`.
-  `tools/cfr.jar` decompiles single classes from it fast
-  (`unzip` the .class, then `java -jar tools/cfr.jar File.class`).
+  `javap -p` answers most API questions straight from the jar; for full
+  decompiles fetch CFR (https://www.benf.org/other/cfr/) once into tools/
+  (`java -jar cfr.jar File.class`).
 
 ## Git / GitHub
 

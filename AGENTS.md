@@ -2,7 +2,7 @@
 
 Instructions for anyone (human or agent) developing the Cloudes mod.
 
-**Last updated:** 2026-12-17 (UTC)
+**Last updated:** 2026-12-17 (UTC) - macro + AutoTools release, wiki, README
 **Last reviewed:** 2026-12-17 (UTC)
 
 Maintenance rule: read this file at the start of every session and check it
@@ -28,12 +28,29 @@ UTC. Keep the file factual and short - a reference, not a diary.
 ## Branch model
 
 - `develop` - the working branch. All development happens here; every push
-  cuts a dev prerelease through `.github/workflows/release.yml`.
-- `master` - the stable branch. Only Abasing merges `develop` into `master`;
-  never push development work to `master`, never merge it yourself, and
-  never configure automation that merges into it. Force pushes and branch
-  deletion are blocked by GitHub branch protection on both branches.
+  cuts a dev prerelease through `.github/workflows/release.yml` (which
+  appends its own `[skip ci]` version-bump commit - ALWAYS fetch and rebase
+  before pushing, a plain push collides with it).
+- `master` - the stable branch (created 2026-12-17 at the 4.7.0-56 release
+  state). Only Abasing merges `develop` into `master`; never push development
+  work to `master`, never merge it yourself, and never configure automation
+  that merges into it. Force pushes and branch deletion are blocked by GitHub
+  branch protection on both branches (configured via the API).
 - Never force-push. Commit author identity is always Abasing.
+
+## Wiki and README
+
+- Player usage documentation lives in `docs/wiki/*.md` in THIS repository
+  (Home, Installation, Updating, Configuration, Modules, Armor-Repair,
+  Aim-Helper, Bow-Helper, AutoTools, Text-Macros, Input-QoL, Commands,
+  Troubleshooting) and is published to the GitHub Wiki by
+  `.github/workflows/wiki-sync.yml` (workflow_dispatch + docs/wiki pushes).
+- ONE-TIME manual step: the wiki git repo materializes only when the first
+  page is created in the web UI (no API exists). Until then wiki-sync warns
+  and exits green. After that first save the sync is automatic.
+- README.md stays a short project overview with real badges (release.yml on
+  develop, build.yml for PRs/master, latest release, license) and links to
+  the Wiki for all usage documentation.
 
 ## Commit and push policy
 
