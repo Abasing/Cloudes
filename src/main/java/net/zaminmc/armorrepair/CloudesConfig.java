@@ -589,6 +589,9 @@ public class CloudesConfig extends Config {
     /** Clamp, sanitize and re-wire everything after new values were applied. */
     private void postLoad() {
         normalize();
+        // INTERNAL API, and why it is unavoidable: a profile switch can
+        // change the F9 keybind; registerKeyBind only ADDS bindings, and
+        // reInitKeyBinds is the one hook that refreshes the registered set.
         KeyBindHandler.INSTANCE.reInitKeyBinds();
         notifyRuntime();
     }
@@ -658,7 +661,11 @@ public class CloudesConfig extends Config {
         // OneConfig's own "opening behavior" preference can redirect the
         // first page to its mod browser or preferences page - Cloudes' F9
         // must always land on Cloudes' own settings, so the redirect is
-        // suspended for this one open and restored right after.
+        // suspended for this one open and restored right after. INTERNAL
+        // API, and why it is unavoidable: openingBehavior is a plain static
+        // the OneConfigGui reads in its constructor - there is no public
+        // setter, and reimplementing the GUI's page logic would couple
+        // Cloudes to far more internals than this one field.
         int saved = Preferences.openingBehavior;
         Preferences.openingBehavior = 2;
         GuiUtils.displayScreen(new OneConfigGui(new ModConfigPage(this.mod.defaultPage)));
