@@ -122,7 +122,7 @@ public class CloudesConfig extends Config {
     public static boolean modEnabled = true;
 
     @KeyBind(name = "Open the settings screen", category = "General", size = 2, description = "Opens Cloudes' settings. F9 by default - hold the new key you want and press Done inside the field.")
-    public static OneKeyBind openGuiKey = new OneKeyBind(0x42 /* LWJGL KEY_F9 */);
+    public static OneKeyBind openGuiKey = new OneKeyBind(0x43 /* LWJGL KEY_F9 */);
 
     @Switch(name = "Chat notifications", category = "General", subcategory = "Chat & logging", description = "Minimal colored one-liners in chat: repair success/failure and helper problems. Everything else goes to the mod's own log file.")
     public static boolean chatNotifications = true;
@@ -648,7 +648,17 @@ public class CloudesConfig extends Config {
             repairProfile.normalize();
         }
         if (openGuiKey == null) {
-            openGuiKey = new OneKeyBind(0x42 /* LWJGL KEY_F9 */);
+            openGuiKey = new OneKeyBind(0x43 /* LWJGL KEY_F9 */);
+        } else if (openGuiKey.getSize() == 1
+                && openGuiKey.getKeyBinds().contains(0x42)) {
+            // builds before 5.3.0-70 bound the "F9" keybind to 0x42 - that is
+            // LWJGL's KEY_F8 (the comment said KEY_F9, the code said F8), so
+            // pressing F9 did nothing. Profiles saved by those builds carry
+            // the wrong code; lift the accidental F8 binding to the real F9.
+            // A deliberate F8 binding was impossible: the UI described the
+            // key as F9 all along.
+            openGuiKey.clearKeys();
+            openGuiKey.addKey(0x43);
         }
     }
 
@@ -666,14 +676,29 @@ public class CloudesConfig extends Config {
         // the OneConfigGui reads in its constructor - there is no public
         // setter, and reimplementing the GUI's page logic would couple
         // Cloudes to far more internals than this one field.
-        int saved = Preferences.openingBehavior;
-        Preferences.openingBehavior = 2;
-        GuiUtils.displayScreen(new OneConfigGui(new ModConfigPage(this.mod.defaultPage)));
-        new TickDelay(new Runnable() {
-            public void run() {
-                Preferences.openingBehavior = saved;
+        try {
+            int saved = Preferences.openingBehavior;
+            Preferences.openingBehavior = 2;
+            GuiUtils.displayScreen(new OneConfigGui(new ModConfigPage(this.mod.defaultPage)));
+            new TickDelay(new Runnable() {
+                public void run() {
+                    Preferences.openingBehavior = saved;
+                }
+            }, 2);
+        } catch (Throwable t) {
+            // the screen dying silently is what a broken OneConfig
+            // bootstrap looked like from the player's side (5.3.0-68/69:
+            // F9 and /cloude open did nothing, nothing was reported)
+            DebugLog.log("ui", "the settings screen failed to open: " + t);
+            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+            if (mc != null && mc.thePlayer != null) {
+                mc.thePlayer.addChatMessage(new net.minecraft.util.ChatComponentText(
+                        net.minecraft.util.EnumChatFormatting.RED + "[Cloudes] "
+                                + net.minecraft.util.EnumChatFormatting.RESET
+                                + "the settings screen failed to open - the reason is in "
+                                + "logs/cloudes-latest.log"));
             }
-        }, 2);
+        }
     }
 
     /** The F9 keybind path: never steal the screen from another screen. */

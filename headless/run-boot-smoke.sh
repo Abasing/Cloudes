@@ -67,9 +67,10 @@ echo "== compiling the boot smoke test =="
 
 echo "== running the boot smoke test =="
 # run inside build/ so the unpacked seed lands there (cleaned up below);
-# every classpath entry is absolute
+# every classpath entry is absolute. The launchwrapper jar is passed to the
+# test itself - the negative-cache reproduction needs a REAL LaunchClassLoader.
 cd build
 "$JDK8/bin/java" -cp "$REPO/build/libs/$(basename "$JAR"):$LW:$FORGE:$JOPT:$LOG4J:$REPO/$OUT/stubs:$REPO/$OUT" \
-    BootSmokeTest
+    BootSmokeTest "$LW"
 # the smoke test unpacks a seed next to itself - clean it up
 rm -rf config armorrepair

@@ -14,6 +14,7 @@ import java.util.jar.JarFile;
 
 import net.minecraft.launchwrapper.ITweaker;
 import net.minecraft.launchwrapper.Launch;
+import net.minecraft.launchwrapper.LaunchClassLoader;
 import net.minecraftforge.fml.relauncher.CoreModManager;
 
 import org.apache.logging.log4j.LogManager;
@@ -92,12 +93,17 @@ public class OneConfigBootTweaker implements ITweaker {
         // Step 1: keep the Cloudes jar in FML's mod discovery.
         reparseSelf();
 
-        // Step 2: make OneConfig's classes loadable (built-in copy first).
-        if (!probe()) {
-            if (!ensureOneConfig()) {
-                return; // fail() already recorded the reason
-            }
+        // Step 2: make OneConfig's classes loadable BEFORE any findClass.
+        // LaunchClassLoader remembers every name a failed findClass ever
+        // returned (its invalidClasses set) and refuses those names forever,
+        // even after their jar was added - so probing first (as the
+        // 5.3.0-68/69 builds did) poisoned the cache and every later load
+        // threw ClassNotFoundException without ever looking at the freshly
+        // added seed. Seeding comes first, always.
+        if (!ensureOneConfig()) {
+            return; // fail() already recorded the reason
         }
+        clearNegativeCaches();
 
         // Step 3: hand the launch over to the real Polyfrost bootstrapper.
         try {
@@ -149,13 +155,29 @@ public class OneConfigBootTweaker implements ITweaker {
         }
     }
 
-    /** True when OneConfig's bootstrapper class is loadable right now. */
-    private boolean probe() {
+    /**
+     * LaunchClassLoader keeps TWO negative caches and both must be purged
+     * before the one real load: invalidClasses (a name a failed findClass
+     * returned is refused FOREVER) and negativeResourceCache (a name with
+     * no bytes is answered with null forever - findClass then calls
+     * defineClass with null and dies of an NPE). Anything that probed
+     * OneConfig's tweaker name before the seed was on the classpath (an
+     * earlier bootstrap attempt, another bundled OneConfig) wedges the real
+     * load through either cache; the boot smoke test reproduces exactly
+     * that. Best-effort: a failure here only loses the purge, never the
+     * launch.
+     */
+    private void clearNegativeCaches() {
         try {
-            Launch.classLoader.findClass(TWEAKER_CLASS);
-            return true;
+            Field invalid = LaunchClassLoader.class.getDeclaredField("invalidClasses");
+            invalid.setAccessible(true);
+            ((java.util.Set<?>) invalid.get(Launch.classLoader)).remove(TWEAKER_CLASS);
+            Field negative = LaunchClassLoader.class.getDeclaredField("negativeResourceCache");
+            negative.setAccessible(true);
+            ((java.util.Set<?>) negative.get(Launch.classLoader)).remove(TWEAKER_CLASS);
         } catch (Throwable t) {
-            return false;
+            LOG.warn("Cloudes boot: could not clear the classloader's "
+                    + "negative caches: " + t);
         }
     }
 
