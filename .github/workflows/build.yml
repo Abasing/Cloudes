@@ -1,7 +1,8 @@
 name: build
 
 # Validation build for everything that is NOT a develop push (the release
-# pipeline covers those): pull requests and direct pushes to main. Same
+# pipeline covers those): pull requests targeting the working branches and
+# direct pushes to the stable branch. Same
 # container/toolchain as the release pipeline, same checks:
 #
 #   1. the helper protocol regression test (mock build on Linux),
@@ -12,10 +13,9 @@ name: build
 
 on:
   pull_request:
-    branches: [develop, main]
+    branches: [develop, master]
   push:
-    branches: [main]
-
+    branches: [master]
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
