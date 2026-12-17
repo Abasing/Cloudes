@@ -186,6 +186,13 @@ public class ArmorRepair {
             net.minecraftforge.client.ClientCommandHandler.instance
                     .registerCommand(new net.zaminmc.armorrepair.macro.MacroCommand());
 
+            // 5.1.0: AUTOTOOLS - hotbar-only tool selection through the
+            // helper exe (the mod decides, the exe presses the digit key;
+            // /autotools on|off|durability, default off)
+            MinecraftForge.EVENT_BUS.register(
+                    new net.zaminmc.armorrepair.autotools.AutoToolsHandler());
+            net.minecraftforge.client.ClientCommandHandler.instance
+                    .registerCommand(new net.zaminmc.armorrepair.autotools.AutoToolsCommand());
 
             // v3.0.0: own the external helper exe for the whole session. It is
             // started in the background (non-blocking) and dies automatically

@@ -3,6 +3,61 @@
 All notable changes to Cloudes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) with a version per release.
 
+## [5.1.0]
+
+The macros and tools release: the 5zig text-macro system and the AutoTools
+hotbar selector join the mod, and the helper exe gains a third isolated
+module.
+
+### Added
+
+- **text macros** - the 5zig text-macro system rebuilt for Cloudes
+  (behavior study; the 5zig project is GPL-3 and this mod is MIT, so no
+  source was copied). A macro is a chord of 1-5 keys plus a message: it
+  fires once while the whole chord is held in game, re-arms on release,
+  sends the message through the exact chat-Enter packet (`autoSend`) or
+  places it un-sent into the chat field for editing. Macros live in
+  `config/armorrepair/macros.json` (a damaged file is quarantined as
+  `.broken`, saves are atomic), are edited in a list/edit GUI
+  (`/macro`) and support the text placeholders `${username}`, `${uuid}`,
+  `${uuid-stripped}`, `${time-min}`, `${time-sec}`, `${server-ip}` and
+  `${server-port}` (the 5zig server-plugin placeholders are not ported -
+  they need 5zig's own server integration). While a repair flow runs the
+  macros stay quiet, so a user macro can never abort a flow with a
+  foreign send.
+- **AutoTools** (`/autotools on|off|status`, default off) - hotbar-only
+  tool selection through the helper exe: attacking a player prefers the
+  best sword (the best axe when no sword is in the hotbar), stone-like
+  blocks get the pickaxe that can actually harvest them (obsidian needs
+  the diamond one), wool the shears, wood the axe, dirt/sand/gravel the
+  shovel. No suitable tool in the hotbar keeps the held tool. The mod
+  decides and ASKS over the protocol (`HOTBAR <slot>`); the exe presses
+  the real digit key - the mod never selects a slot itself, never moves
+  inventory items and never sends a packet for the selection.
+- **the AutoTools durability option** (`/autotools durability on|off`,
+  default off) - scoped exactly to the toolless blocks (grass, flowers,
+  leaves with no shears in the hotbar): ON lets an empty hotbar slot
+  take over while a tool is held so the tool keeps its durability; OFF
+  (default) keeps the held tool - an empty hand is never selected merely
+  to save durability. The option never mixes into the
+  sword/pickaxe/axe/shears selection.
+- the helper exe hosts the Armor-Repair Helper Module, the AimAssist
+  Module and now the **AutoTools Module** behind the same supervisor -
+  a module crash is answered `ERR MODULE autotools`, that module
+  restarts, and the other two never notice (proven by the protocol test
+  and `cargo test`).
+
+### Changed
+
+- a pre-5.1.0 helper answers `ERR UNKNOWN` to `HOTBAR`; the mod
+  memoizes that and AutoTools stays idle with a helper-update note.
+- the headless test rig grew to 731 checks (the macro store round-trip,
+  sanitization, damaged-file recovery, the chord latch state machine,
+  the key capture, the host:port placeholder parsing, and the full
+  AutoTools decision table); the protocol test grew to 102 assertions
+  (HOTBAR validation and the three-module crash isolation); `cargo test`
+  grew to 8 tests.
+
 ## [5.0.0]
 
 The external-aim release: the mod is renamed Cloudes, the helper exe is

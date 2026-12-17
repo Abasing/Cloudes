@@ -23,6 +23,7 @@
 //!     legitimate command (SLEEP clamps at 10 s).
 
 use crate::aim::AimModule;
+use crate::autotools::AutoToolsModule;
 use crate::repair::RepairModule;
 use std::io::{BufRead, Write};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -109,13 +110,22 @@ impl Worker {
 /// Route a line to its owning module. Everything the repair flows and the
 /// diagnostics use goes to the repair module (unknown commands too - it owns
 /// the ERR UNKNOWN response, byte-identical to the C helper); the aim
-/// module owns MLOOK. DIAGCRASH <module> targets a module for the crash-
-/// isolation tests.
+/// module owns MLOOK; the AutoTools module owns HOTBAR. DIAGCRASH <module>
+/// targets a module for the crash-isolation tests.
 fn routes_to_aim(line: &str) -> bool {
     let mut tokens = line.split_whitespace();
     match tokens.next() {
         Some("MLOOK") => true,
         Some("DIAGCRASH") => tokens.next() == Some("aim"),
+        _ => false,
+    }
+}
+
+fn routes_to_autotools(line: &str) -> bool {
+    let mut tokens = line.split_whitespace();
+    match tokens.next() {
+        Some("HOTBAR") => true,
+        Some("DIAGCRASH") => tokens.next() == Some("autotools"),
         _ => false,
     }
 }
@@ -128,6 +138,7 @@ pub fn run() {
 
     let mut repair = Worker::spawn("repair", RepairModule::new_factory, &out_tx);
     let mut aim = Worker::spawn("aim", AimModule::new_factory, &out_tx);
+    let mut autotools = Worker::spawn("autotools", AutoToolsModule::new_factory, &out_tx);
     drop(out_tx); // only keepalive + the workers hold senders now
 
     let stdin = std::io::stdin();
@@ -152,6 +163,8 @@ pub fn run() {
         seq += 1;
         if routes_to_aim(&line) {
             dispatch(&mut aim, seq, &line, &out_rx, &mut out);
+        } else if routes_to_autotools(&line) {
+            dispatch(&mut autotools, seq, &line, &out_rx, &mut out);
         } else {
             dispatch(&mut repair, seq, &line, &out_rx, &mut out);
         }

@@ -1,6 +1,6 @@
 //! CloudesHelper - the external helper exe of the Cloudes mod (the mod
 //! formerly shipped the C ArmorRepairHelper; 5.0.0 is the Rust rewrite with
-//! the AimAssist as a second isolated module).
+//! the AimAssist and AutoTools as further isolated modules).
 //!
 //! LIFECYCLE (the helper must never outlive Minecraft):
 //!   - argv[1] is the Minecraft JVM process id; a watcher thread waits on
@@ -20,6 +20,7 @@
 //! (the protocol test greps those lines).
 
 mod aim;
+mod autotools;
 mod repair;
 mod shared;
 mod supervisor;

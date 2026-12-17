@@ -11,6 +11,10 @@ import net.zaminmc.armorrepair.ManualProfile;
 import net.zaminmc.armorrepair.RepairBrain;
 import net.zaminmc.armorrepair.aim.AimMouseMath;
 import net.zaminmc.armorrepair.aim.TargetEngine;
+import net.zaminmc.armorrepair.autotools.Activity;
+import net.zaminmc.armorrepair.autotools.BlockKind;
+import net.zaminmc.armorrepair.autotools.ToolSelector;
+import net.zaminmc.armorrepair.autotools.ToolSpec;
 import net.zaminmc.armorrepair.bow.BowHelper;
 import net.zaminmc.armorrepair.bow.BowPort;
 import net.zaminmc.armorrepair.macro.MacroEngine;
@@ -159,6 +163,7 @@ public final class HeadlessTest {
         scenarioAimFreezeBracket();
         scenarioAimMouseMath();
         scenarioTextMacros();
+        scenarioAutoTools();
 
         System.out.println();
         for (String f : failureLines) {
@@ -3802,6 +3807,110 @@ public final class HeadlessTest {
 
         deleteDir(dir);
     }
+
+    // ------------------------------------------------------------- autotools
+
+    /**
+     * 5.1.0: the AutoTools decision engine, headless: the tool-for-
+     * activity table (sword/axe for players, pickaxe for mining, shears
+     * for wool, axe for wood, shovel for dirt), the tier rules, the
+     * no-tool keep-current rule, the grass edge case (never an empty
+     * hand just to save durability unless the config asks for it), the
+     * request suppression and the activity switching.
+     */
+    private static void scenarioAutoTools() {
+        System.out.println();
+        System.out.println("== AUTOTOOLS (hotbar-only tool selection) ==");
+
+        // hotbar: 0 empty, 1 iron sword, 2 wooden axe, 3 diamond pickaxe,
+        // 4 stone pickaxe, 5 shears, 6 iron shovel, 7 iron axe, 8 bow
+        int[] ironSword = {ToolSpec.SWORD, 2};
+        int[] woodAxe = {ToolSpec.AXE, 0};
+        int[] diaPick = {ToolSpec.PICKAXE, 3};
+        int[] stonePick = {ToolSpec.PICKAXE, 1};
+        int[] shears = {ToolSpec.SHEARS, 0};
+        int[] ironShovel = {ToolSpec.SHOVEL, 2};
+        int[] ironAxe = {ToolSpec.AXE, 2};
+        int[] bow = {ToolSpec.NONE, 0};
+        int[][] hotbar = {null, ironSword, woodAxe, diaPick, stonePick,
+                shears, ironShovel, ironAxe, bow};
+
+        // attacking a player: the sword; best tier when several
+        check("autotools: attacking a player selects the sword",
+                ToolSelector.select(Activity.ATTACK_PLAYER, BlockKind.NONE, 0,
+                        hotbar, 5, false) == 1);
+        // no sword: the axe answers (the highest tier of them)
+        int[][] noSword = {null, null, woodAxe, diaPick, null, null, null, ironAxe, null};
+        check("autotools: no sword -> the best axe",
+                ToolSelector.select(Activity.ATTACK_PLAYER, BlockKind.NONE, 0,
+                        noSword, 3, false) == 7);
+        // neither sword nor axe: keep whatever is in hand
+        int[][] bare = {null, null, diaPick, null, null, null, null, null, null};
+        check("autotools: no sword and no axe keeps the held tool",
+                ToolSelector.select(Activity.ATTACK_PLAYER, BlockKind.NONE, 0,
+                        bare, 2, false) == -1);
+
+        // mining: the pickaxe that can harvest; stone (tier 0) takes the
+        // best pickaxe; obsidian (tier 3) only the diamond one
+        check("autotools: stone mining takes the best pickaxe",
+                ToolSelector.select(Activity.BREAKING, BlockKind.MINEABLE, 0,
+                        hotbar, 1, false) == 3);
+        check("autotools: obsidian needs the tier-3 pickaxe",
+                ToolSelector.select(Activity.BREAKING, BlockKind.MINEABLE, 3,
+                        hotbar, 1, false) == 3);
+        int[][] weakPicks = {null, ironSword, null, stonePick, null, null, null, null, null};
+        check("autotools: an unsufficient pickaxe is not switched to",
+                ToolSelector.select(Activity.BREAKING, BlockKind.MINEABLE, 3,
+                        weakPicks, 1, false) == -1);
+        int[][] noPick = {null, ironSword, ironAxe, null, null, null, null, null, null};
+        check("autotools: no pickaxe keeps the held tool while mining",
+                ToolSelector.select(Activity.BREAKING, BlockKind.MINEABLE, 0,
+                        noPick, 1, false) == -1);
+
+        // wool: shears
+        check("autotools: wool selects the shears",
+                ToolSelector.select(Activity.BREAKING, BlockKind.WOOL, 0,
+                        hotbar, 1, false) == 5);
+        int[][] noShears = {null, ironSword, null, diaPick, null, null, null, ironAxe, null};
+        check("autotools: no shears keeps the held tool on wool",
+                ToolSelector.select(Activity.BREAKING, BlockKind.WOOL, 0,
+                        noShears, 1, false) == -1);
+
+        // wood: the axe
+        check("autotools: wood selects the best axe",
+                ToolSelector.select(Activity.BREAKING, BlockKind.WOOD, 0,
+                        hotbar, 1, false) == 7);
+        // dirt: the shovel
+        check("autotools: dirt selects the shovel",
+                ToolSelector.select(Activity.BREAKING, BlockKind.SHOVELABLE, 0,
+                        hotbar, 1, false) == 6);
+
+        // THE GRASS EDGE CASE: no shovel (and no shears) in the hotbar ->
+        // the held tool stays, never an empty hand just to save durability
+        int[][] grassHotbar = {null, ironSword, null, diaPick, null, null, null, null, null};
+        check("autotools: grass without shears keeps the held tool (default)",
+                ToolSelector.select(Activity.BREAKING, BlockKind.PLANT, 0,
+                        grassHotbar, 1, false) == -1);
+        // the durability option ON may trade the held tool's durability
+        // for an empty hand - the player's explicit choice
+        check("autotools: grass with the durability option ON may empty the hand",
+                ToolSelector.select(Activity.BREAKING, BlockKind.PLANT, 0,
+                        grassHotbar, 1, true) == 0);
+        // with shears in the hotbar, grass is a shears job either way
+        check("autotools: grass with shears selects the shears",
+                ToolSelector.select(Activity.BREAKING, BlockKind.PLANT, 0,
+                        hotbar, 1, false) == 5);
+
+        // the sword is already selected: no repeated request
+        check("autotools: the desired slot already in hand requests nothing",
+                ToolSelector.select(Activity.ATTACK_PLAYER, BlockKind.NONE, 0,
+                        hotbar, 1, false) == -1);
+        // an out-of-range held slot never matches
+        check("autotools: switching activities re-evaluates (attack -> wool)",
+                ToolSelector.select(Activity.BREAKING, BlockKind.WOOL, 0,
+                        hotbar, 1, false) == 5);
+    }
+
 
     // ------------------------------------------------------------- plumbing
 

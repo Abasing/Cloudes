@@ -428,6 +428,13 @@ public final class BowHelper {
         }
     }
 
+    /** True while the engine owns the input (a manual draw is recorded or
+     *  an automated draw runs) - other input-acting features stay off so
+     *  they never fight the burst (the AutoTools hotbar gate reads this). */
+    public boolean isBusy() {
+        return state != IDLE;
+    }
+
     /** /bowhelper reset: forget every recording (and persist the clear). */
     public void resetRecordings(BowPort port) {
         latestDrawMs = -1;

@@ -4,7 +4,7 @@
 from its jar and drives over stdin/stdout. It exists because Cloudes' exe
 input mode performs every game-visible action as REAL input at the OS/window
 level - the vanilla client then builds and sends every packet itself. Since
-helper 5.0.0 the exe is Rust and hosts TWO isolated modules behind one
+helper 5.1.0 the exe is Rust and hosts THREE isolated modules behind one
 supervisor (`src/supervisor.rs`):
 
 - the **Armor-Repair Helper Module** (`src/repair.rs`) - the protocol v4
@@ -13,11 +13,14 @@ supervisor (`src/supervisor.rs`):
 - the **AimAssist Module** (`src/aim.rs`) - `MLOOK <dx> <dy>`, a real
   SendInput relative mouse move the mod's aim assist drives per tick (the
   mod converts camera degrees into raw mouse counts with the game's own
-  sensitivity formula, so the rotation is exact).
+  sensitivity formula, so the rotation is exact);
+- the **AutoTools Module** (`src/autotools.rs`) - `HOTBAR <slot 1-9>`, a
+  real digit-key press that selects the hotbar slot the mod's AutoTools
+  module asked for (the mod decides, the exe performs - hotbar only).
 
 A module crash is caught by the supervisor, answered as `ERR MODULE <name>`
 (the pipe never desyncs) and the module is restarted from scratch - one
-module crashing has no effect on the other. The contract is enforced by the
+module crashing has no effect on the others. The contract is enforced by the
 end-to-end tests in `tests/supervisor_test.rs` and `protocol_test.sh`.
 
 The Java side lives in `src/main/java/net/zaminmc/armorrepair/helper/`

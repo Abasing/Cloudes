@@ -62,7 +62,7 @@ check() { # <line-no> <expected>
     fi
 }
 
-check  1 "OK 5.0.0-mock"
+check  1 "OK 5.1.0-mock"
 check  2 "PONG"
 check  3 "OK"                                   # MSAVE
 check  4 "OK 100 200 100 200"                   # MHOVER + readback (arrived exactly)
@@ -316,8 +316,22 @@ OUTL2=$(printf 'MLOOK 5 5\nQUIT\n' | AR_MOCK_FOCUS=0 "$BIN" 2>/dev/null)
 OUTL3=$(printf 'MLOOK 5 5\nQUIT\n' | AR_MOCK_SENDFAIL=1 "$BIN" 2>/dev/null)
 [ "$(echo "$OUTL3" | sed -n 1p)" = "ERR SEND" ] && echo "ok   MLOOK sendfail: ERR SEND" || { echo "FAIL MLOOK sendfail: [$(echo "$OUTL3" | sed -n 1p)]"; fail=1; }
 
+# ---- 5.1.0: HOTBAR - the AutoTools module's real digit-key press
+# (the mod decides the slot; the exe performs the selection). The valid
+# range is 1..9; everything else is ERR ARGS.
+OUTB=$(printf 'HOTBAR 1\nHOTBAR 9\nHOTBAR 5\nHOTBAR 0\nHOTBAR 10\nHOTBAR abc\nHOTBAR\nHOTBAR 5 extra\nHOTBAR 3\nQUIT\n' | "$BIN" 2>"$ERRB"; true)
+[ "$(echo "$OUTB" | sed -n 1p)" = "OK" ] && echo "ok   HOTBAR 1: OK" || { echo "FAIL HOTBAR 1: [$(echo "$OUTB" | sed -n 1p)]"; fail=1; }
+[ "$(echo "$OUTB" | sed -n 2p)" = "OK" ] && echo "ok   HOTBAR 9: OK" || { echo "FAIL HOTBAR 9: [$(echo "$OUTB" | sed -n 2p)]"; fail=1; }
+[ "$(echo "$OUTB" | sed -n 3p)" = "OK" ] && echo "ok   HOTBAR 5: OK" || { echo "FAIL HOTBAR 5: [$(echo "$OUTB" | sed -n 3p)]"; fail=1; }
+[ "$(echo "$OUTB" | sed -n 4p)" = "ERR ARGS" ] && echo "ok   HOTBAR 0: ERR ARGS" || { echo "FAIL HOTBAR 0: [$(echo "$OUTB" | sed -n 4p)]"; fail=1; }
+[ "$(echo "$OUTB" | sed -n 5p)" = "ERR ARGS" ] && echo "ok   HOTBAR 10: ERR ARGS" || { echo "FAIL HOTBAR 10: [$(echo "$OUTB" | sed -n 5p)]"; fail=1; }
+[ "$(echo "$OUTB" | sed -n 6p)" = "ERR ARGS" ] && echo "ok   HOTBAR non-numeric: ERR ARGS" || { echo "FAIL HOTBAR alpha: [$(echo "$OUTB" | sed -n 6p)]"; fail=1; }
+[ "$(echo "$OUTB" | sed -n 7p)" = "ERR ARGS" ] && echo "ok   HOTBAR without args: ERR ARGS" || { echo "FAIL HOTBAR 0args: [$(echo "$OUTB" | sed -n 7p)]"; fail=1; }
+[ "$(echo "$OUTB" | sed -n 8p)" = "OK" ] && echo "ok   HOTBAR trailing token ignored (sscanf tolerance)" || { echo "FAIL HOTBAR 2args: [$(echo "$OUTB" | sed -n 8p)]"; fail=1; }
+[ "$(echo "$OUTB" | sed -n 9p)" = "OK" ] && echo "ok   HOTBAR still fine after refusals (state intact)" || { echo "FAIL HOTBAR after-ERR: [$(echo "$OUTB" | sed -n 9p)]"; fail=1; }
+
 # ---- 5.0.0: module crash isolation (DIAGCRASH panics a module on purpose)
-OUTX=$(printf 'PING\nDIAGCRASH repair\nPING\nMLOOK 1 1\nDIAGCRASH aim\nMLOOK 2 2\nQUIT\n' | "$BIN" 2>/dev/null)
+OUTX=$(printf 'PING\nDIAGCRASH repair\nPING\nMLOOK 1 1\nDIAGCRASH aim\nMLOOK 2 2\nDIAGCRASH autotools\nHOTBAR 4\nQUIT\n' | "$BIN" 2>/dev/null)
 checkx() { # <line-no> <expected>
     if [ "$(echo "$OUTX" | sed -n "${1}p")" = "$2" ]; then
         echo "ok   isolation $1: $2"
@@ -332,6 +346,8 @@ checkx 3 "PONG"               # the repair module restarted and works
 checkx 4 "OK"                 # the aim module NEVER noticed the repair crash
 checkx 5 "ERR MODULE aim"     # the aim crash is answered the same way
 checkx 6 "OK"                 # the aim module restarted; repair unaffected
+checkx 7 "ERR MODULE autotools" # the third module crashes the same way
+checkx 8 "OK"                 # and restarts; repair AND aim unaffected
 
 rm -f "$OUT" "$ERR"
 if [ "$fail" = 0 ]; then echo "== protocol test PASSED =="; else echo "== protocol test FAILED =="; exit 1; fi

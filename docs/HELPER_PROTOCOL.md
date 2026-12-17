@@ -1,4 +1,4 @@
-# Helper protocol (v4.4 / 5.0.0)
+# Helper protocol (v4.4 / 5.1.0)
 
 Helper build 4.1.0 verifies its own DPI awareness by readback and its own
 cursor moves by reading the cursor back. The protocol gained diagnostic
@@ -13,6 +13,12 @@ Module and the AimAssist Module as isolated workers, and a module crash
 is answered as `ERR MODULE <module>` with that module restarted from
 scratch, so the pipe never desyncs and the other module never notices.
 See [../native/README.md](../native/README.md).
+
+5.1.0 adds `HOTBAR` and a third isolated worker - the AutoTools Module:
+the mod decides WHICH hotbar slot fits the player's current activity and
+the exe performs the selection with a real digit-key press. A pre-5.1.0
+helper answers `ERR UNKNOWN`; the mod memoizes that and the AutoTools
+module stays idle until the helper is updated.
 
 4.3.0 adds `MBTN` - mouse button DOWN/UP as a real SendInput event (the
 bow helper's automated draw and the repair flow's right-click wear-back).
@@ -44,6 +50,7 @@ never reused.
 | `WINRECT` | `OK <x> <y> <w> <h> <mini> <vx> <vy> <vw> <vh>` | the Minecraft window's client rect: `x,y` = client origin in SCREEN coordinates, `w,h` = client size, `mini` = 1 when minimized, `vx/vy/vw/vh` = the virtual desktop metrics in the SAME awareness space (all `-1` when the helper predates 4.1.0). The read runs in the window's own DPI context when it differs from the helper's process default. |
 | `MHOVER <x> <y>` | `OK <ax> <ay> <px> <py>` / `ERR MOVE <x> <y> <ax> <ay>` | move the cursor to SCREEN coordinates `(x,y)` with `SendInput(MOUSEEVENTF_ABSOLUTE \| MOUSEEVENTF_MOVE \| MOUSEEVENTF_VIRTUALDESK)` - a REAL input event through the Windows input stack. Refuses coordinates outside the virtual desktop (`ERR SEND`). v4.1.0: after the move the cursor is READ BACK (`GetCursorPos` + `GetPhysicalCursorPos`); `OK` carries actual + physical position, `ERR MOVE` carries the requested and the actual point when the cursor did not arrive (1 px slack covers normalization rounding). v4.1.1: the readback polls a bounded settle window (~60 ms) instead of sampling exactly once - the injected move is applied by the system input processing a moment after SendInput returns, and an immediate sample can falsely see the pre-move position. |
 | `MLOOK <dx> <dy>` | `OK` / `ERR FOCUS` / `ERR SEND` | 5.0.0 (AimAssist Module): a REAL relative mouse move - `SendInput(MOUSEEVENTF_MOVE)` with RAW mouse counts, exactly the event a physical mouse produces. LWJGL2's grabbed mouse reads these deltas through WM_INPUT raw input, which Windows passes through unaccelerated; the mod converts camera degrees into counts with the game's own sensitivity formula, so the resulting rotation is exact. Like an MBTN DOWN, the move lands wherever the cursor currently is, so it requires the Minecraft window to BE the foreground window (`ERR FOCUS` - an aim adjustment must never spin another application's camera; the mod skips the tick and falls back to its direct path). The AimAssist Module's own crash is answered `ERR MODULE aim` and the module restarts transparently. |
+| `HOTBAR <slot 1-9>` | `OK` / `ERR ARGS` / `ERR SEND` | 5.1.0 (AutoTools Module): select a hotbar slot with a REAL digit-key press - WM_KEYDOWN + hold (18 ms) + WM_KEYUP posted to the Minecraft window with a proper scancode lParam, exactly the MKEY path the repair flows use for the macro key. The mod only ever ASKS for the selection (the pure ToolSelector decides; the mod never touches the inventory or sends a packet for it) - the exe performs it. Anything that is not a slot number 1-9 answers `ERR ARGS`. The AutoTools Module's own crash is answered `ERR MODULE autotools` and the module restarts transparently. |
 | `MSAVE` | `OK` | save the current cursor position (once per repair flow) |
 | `MREST` | `OK` | restore the saved cursor position (`ERR NOSAVE` when nothing was saved) |
 | `MKEY <vk> [holdMs]` | `OK` | tap a Windows virtual key: `WM_KEYDOWN` + hold (default 18 ms) + `WM_KEYUP`, posted to the Minecraft window with a proper scancode lParam |

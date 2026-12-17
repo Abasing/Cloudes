@@ -109,6 +109,55 @@ fn repeated_crashes_stay_isolated() {
 }
 
 #[test]
+fn autotools_slot_validation() {
+    let mut h = Helper::spawn();
+    // the valid range 1..9 answers OK (the mock's post_msg always delivers)
+    for slot in 1..10 {
+        assert_eq!(h.exchange(&format!("HOTBAR {}", slot)), "OK");
+    }
+    // everything else is ERR ARGS: out of range, garbage, missing
+    assert_eq!(h.exchange("HOTBAR 0"), "ERR ARGS");
+    assert_eq!(h.exchange("HOTBAR 10"), "ERR ARGS");
+    assert_eq!(h.exchange("HOTBAR -3"), "ERR ARGS");
+    assert_eq!(h.exchange("HOTBAR abc"), "ERR ARGS");
+    assert_eq!(h.exchange("HOTBAR"), "ERR ARGS");
+    // trailing tokens are tolerated like every other command
+    assert_eq!(h.exchange("HOTBAR 5 extra"), "OK");
+    // a repair-module command still answers (routing sanity)
+    assert_eq!(h.exchange("PING"), "PONG");
+    h.kill();
+}
+
+#[test]
+fn autotools_crash_is_isolated_and_restarted() {
+    let mut h = Helper::spawn();
+    // the AutoTools module works
+    assert_eq!(h.exchange("HOTBAR 3"), "OK");
+    // crash it
+    assert_eq!(h.exchange("DIAGCRASH autotools"), "ERR MODULE autotools");
+    // it is restarted and works again
+    assert_eq!(h.exchange("HOTBAR 5"), "OK");
+    // NEITHER of the other two modules noticed
+    assert_eq!(h.exchange("PING"), "PONG");
+    assert_eq!(h.exchange("MHOVER 100 200"), "OK 100 200 100 200");
+    assert_eq!(h.exchange("MLOOK 1 1"), "OK");
+    h.kill();
+}
+
+#[test]
+fn autotools_crash_does_not_touch_repair_or_aim() {
+    let mut h = Helper::spawn();
+    // interleave: a repair command, the autotools crash, an aim command,
+    // another autotools command - the pipe stays in sync throughout
+    assert_eq!(h.exchange("WINRECT"), "OK 100 50 854 480 0 0 0 1920 1080");
+    assert_eq!(h.exchange("DIAGCRASH autotools"), "ERR MODULE autotools");
+    assert_eq!(h.exchange("MLOOK 4 4"), "OK");
+    assert_eq!(h.exchange("HOTBAR 9"), "OK");
+    assert_eq!(h.exchange("PING"), "PONG");
+    h.kill();
+}
+
+#[test]
 fn quit_exits_cleanly() {
     let mut h = Helper::spawn();
     assert_eq!(h.exchange("QUIT"), "OK");

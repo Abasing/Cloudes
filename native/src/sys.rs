@@ -801,7 +801,7 @@ mod imp {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Mutex;
 
-    pub const HELPER_VERSION: &str = "5.0.0-mock";
+    pub const HELPER_VERSION: &str = "5.1.0-mock";
 
     pub const WM_KEYDOWN: u32 = 256;
     pub const WM_KEYUP: u32 = 257;

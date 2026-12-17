@@ -455,7 +455,7 @@ fn cmd_mchar(line: &str) -> String {
 
 // ------------------------------------------------------------------ keys --
 
-fn post_key(vk: u32, up: bool) -> bool {
+pub(crate) fn post_key(vk: u32, up: bool) -> bool {
     let scan = sys::map_virtual_key(vk);
     let lp = key_lparam(vk, up, scan) as i64;
     sys::post_msg(

@@ -359,6 +359,38 @@ public final class HelperBridge {
     /** Memoized MLOOK capability (false once the helper answered ERR UNKNOWN). */
     private static volatile boolean mlookSupported = true;
 
+    /** Memoized HOTBAR capability (false once the helper answered ERR UNKNOWN). */
+    private static volatile boolean hotbarSupported = true;
+
+    /**
+     * 5.1.0 (helper protocol HOTBAR, helper 5.1.0+): select a hotbar slot
+     * (1-9) for the AutoTools module - a real digit-key press through the
+     * helper, exactly the input a player produces. The mod only ever
+     * ASKS for the selection; the helper performs it.
+     *
+     * @return false when the running helper predates HOTBAR (it answers
+     *         ERR UNKNOWN; memoized for the process lifetime) - the
+     *         module reports "helper update required" and stays idle
+     * @throws HelperException on transport problems or refusals (ERR FOCUS
+     *         when Minecraft is not the foreground window, ERR SEND when
+     *         the key could not be delivered) - the caller skips the tick
+     */
+    public static boolean selectHotbarSlot(int slot) throws HelperException {
+        if (!hotbarSupported) return false;
+        try {
+            command("HOTBAR " + slot);
+            return true;
+        } catch (HelperException e) {
+            String m = e.getMessage();
+            if (m != null && m.contains("ERR UNKNOWN")) {
+                // a pre-5.1.0 helper: HOTBAR is not in its command table
+                hotbarSupported = false;
+                return false;
+            }
+            throw e;
+        }
+    }
+
     /**
      * 5.0.0 (helper protocol MLOOK, helper 5.0.0+): a REAL relative mouse
      * move for the aim assist's external path - SendInput raw counts. The

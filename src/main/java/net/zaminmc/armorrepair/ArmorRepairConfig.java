@@ -160,6 +160,23 @@ public final class ArmorRepairConfig {
      *  valid recording, so Best survives restarts and world changes. */
     public static int bowHelperBestMs = -1;
 
+    /** 5.1.0: AutoTools - hotbar-only tool selection through the helper
+     *  exe (sword for players, pickaxe for mining, shears for wool, axe
+     *  for wood, shovel for dirt). Default OFF: the mod never changes a
+     *  player's hotbar behavior without being asked; /autotools on turns
+     *  it on.
+     */
+    public static boolean autotoolsEnabled = false;
+    /** 5.1.0: the durability option, scoped EXACTLY to the toolless-block
+     *  case (grass, flowers, leaves with no shears in the hotbar): when
+     *  ON, AutoTools may select an empty hotbar slot while a tool is held
+     *  so the tool does not lose durability on blocks that need no tool.
+     *  When OFF (default) the held tool stays - an empty hand is never
+     *  selected merely to save its durability. This option is never mixed
+     *  into the sword/pickaxe/axe/shears selection logic.
+     */
+    public static boolean autotoolsEmptyHand = false;
+
     private static File configFile;
     /** The game's config directory (v4.1.0: the helper exe unpacks into
      *  <configDir>/armorrepair/ instead of a temp dir). */
@@ -399,6 +416,27 @@ public final class ArmorRepairConfig {
                 -1, 15000,
                 "v4.6.0: Best's stored draw duration in ms (-1 = none). Persisted\n"
                         + "on every valid recording; /bowhelper reset clears it."), -1, 15000);
+        // 5.1.0: the AutoTools module's own category (hotbar-only selection
+        // through the helper exe - the mod never selects the slot itself)
+        autotoolsEnabled = c.getBoolean("enabled", "autotools", autotoolsEnabled,
+                "5.1.0: AutoTools - pick the right tool for what you are doing\n"
+                        + "and let the helper exe select it (a real digit-key press,\n"
+                        + "hotbar ONLY - no inventory is ever moved). Attacking players\n"
+                        + "prefers the best sword (the best axe when no sword is in\n"
+                        + "the hotbar), stone-like blocks the pickaxe that can actually\n"
+                        + "harvest them (obsidian needs the diamond one), wool the\n"
+                        + "shears, wood the axe, dirt/sand/gravel the shovel. No suitable\n"
+                        + "tool in the hotbar = the held tool stays. Runtime:\n"
+                        + "/autotools on|off|status.");
+        autotoolsEmptyHand = c.getBoolean("emptyHandForToollessBlocks", "autotools",
+                autotoolsEmptyHand,
+                "5.1.0: the durability option, scoped to the toolless blocks only\n"
+                        + "(grass, flowers, leaves with no shears in the hotbar). ON: while\n"
+                        + "a tool is held, an empty hotbar slot may take over so the tool\n"
+                        + "keeps its durability on blocks that need no tool. OFF (default):\n"
+                        + "the held tool stays - the empty hand is never selected merely\n"
+                        + "to save durability. Does NOT touch the sword/pickaxe/axe/shears\n"
+                        + "selection.");
         successPattern = c.getString("successPattern", "detection", successPattern,
                 "Unused since v4.2.2 (kept for compatibility): the hold-only flow sends\n"
                 + "no command, so no server reply is matched.");
