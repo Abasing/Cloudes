@@ -27,7 +27,7 @@ Budget: **~10 minutes** including setup.
 - A Windows 10/11 PC with a Minecraft **1.8.9 + Forge 11.15.1.2318-1.8.9**
   instance (Java 8 for the game).
 - The mod jar from the
-  [latest release](https://github.com/Abasing/armorrepair/releases) -
+  [latest release](https://github.com/Abasing/Cloudes/releases) -
   dropped into the instance's `mods\` folder. The helper exe is bundled in
   the jar and unpacks itself on first launch into
   `config\armorrepair\ArmorRepairHelper.exe`.

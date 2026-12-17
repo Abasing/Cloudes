@@ -1,7 +1,7 @@
 # Cloudes (Forge 1.8.9)
 
-[![build](https://github.com/Abasing/armorrepair/actions/workflows/build.yml/badge.svg)](https://github.com/Abasing/armorrepair/actions/workflows/build.yml)
-[![release](https://github.com/Abasing/armorrepair/actions/workflows/release.yml/badge.svg)](https://github.com/Abasing/armorrepair/actions/workflows/release.yml)
+[![build](https://github.com/Abasing/Cloudes/actions/workflows/build.yml/badge.svg)](https://github.com/Abasing/Cloudes/actions/workflows/build.yml)
+[![release](https://github.com/Abasing/Cloudes/actions/workflows/release.yml/badge.svg)](https://github.com/Abasing/Cloudes/actions/workflows/release.yml)
 
 Client-side armor repair (the Cloudes mod) for Forge 1.8.9 with three modes - pick one with
 `/armorrepair mode manual|semi|full`:

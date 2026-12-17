@@ -114,7 +114,7 @@ ready) and the `-sources.jar`.
 
 ## Git / GitHub
 
-- Remote: `https://<TOKEN>@github.com/abasing/armorrepair.git` (the token
+- Remote: `https://<TOKEN>@github.com/Abasing/Cloudes.git` (the token
   is embedded in the local remote URL; never print it - redact with
   `sed -E 's#ghp_[A-Za-z0-9]+#ghp_***#g'`).
 - **Commit authorship is Abasing `<zaminpro2.0@gmail.com>` - never anyone
@@ -131,7 +131,7 @@ ready) and the `-sources.jar`.
   ```bash
   cd ArmorRepair-Forge-1.8.9
   git init -b develop
-  git remote add origin https://<TOKEN>@github.com/abasing/armorrepair.git
+  git remote add origin https://<TOKEN>@github.com/Abasing/Cloudes.git
   git fetch origin develop
   git reset FETCH_HEAD        # index = remote, working tree untouched
   git status                  # shows what was never pushed
