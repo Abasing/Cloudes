@@ -645,8 +645,9 @@ public class CloudesCommand extends CommandBase {
     /** The message when OneConfig could not be loaded this session. */
     private static String unavailable() {
         return EnumChatFormatting.RED + "OneConfig (built into this mod) could not load, "
-                + "so Cloudes stays inactive this session. Restart the game once with "
-                + "internet and it repairs itself permanently - the reason is in "
+                + "so Cloudes stays inactive this session. Nothing needs downloading "
+                + "- a restart retries the built-in copy, and a jar that keeps "
+                + "failing is damaged and needs a reinstall. The reason is in "
                 + "logs/cloudes-latest.log.";
     }
 

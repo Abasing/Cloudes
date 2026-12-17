@@ -2,7 +2,7 @@
 
 Instructions for anyone (human or agent) developing the Cloudes mod.
 
-**Last updated:** 2026-12-17 (UTC) - OneConfig is built into the jar (ocboot tweaker, no download)
+**Last updated:** 2026-12-17 (UTC) - the boot path contains no download code (fully self-contained jar)
 **Last reviewed:** 2026-12-17 (UTC)
 
 Maintenance rule: read this file at the start of every session and check it
@@ -61,8 +61,9 @@ UTC. Keep the file factual and short - a reference, not a diary.
   exclusion parent-delegates it; it must never reference mod classes)
   unpacks the embedded jar ONCE into `config/armorrepair/oneconfig/`
   (checksum-verified against the stamp, reused when valid, atomic
-  tmp+rename write; dev builds without the embedded copy download it once
-  from the stamped url - one online launch fixes them permanently), adds
+  tmp+rename write; that unpack is the ONLY way OneConfig's classes enter
+  the game - the boot stage has no network code at all, a jar without the
+  embedded copy simply stays inert), adds
   it to both class loaders, re-registers the Cloudes jar for FML mod
   discovery (a TweakClass jar lands on FML's `ignoredModFiles`; the same
   reparse the real OneConfig bootstrapper does for wrapper jars) and
@@ -73,7 +74,7 @@ UTC. Keep the file factual and short - a reference, not a diary.
   `OneConfigGate.available()` is the cheap guard that never touches
   OneConfig classes; the boot outcome reaches the mod through the Launch
   blackboard key `cloudes.oneconfig.boot` (state=ok|reused|external|
-  downloaded|failed, plus detail).
+  failed, plus detail).
 - `CloudesConfig extends cc.polyfrost.oneconfig.config.Config` holds EVERY
   setting as a static annotated field (one declaration = UI + persistence +
   runtime value; OneConfig's gson serializes statics). It deliberately does
@@ -239,12 +240,15 @@ Run the relevant tier for the change; all are headless.
    the REAL OneConfig jars on the classpath (no Minecraft) and round-trips
    the whole lifecycle: first-launch creation, setter persistence, disk
    edits on load, create/switch/clone independence, export + section
-   imports, corruption recovery (23 checks). Then
+   imports, corruption recovery (24 checks). Then
    `bash headless/run-boot-smoke.sh` - runs the REAL boot tweaker outside
    any launch environment and verifies the never-crash contract (nothing
-   escapes the constructor, every ITweaker call is a safe no-op) and that
-   the embedded OneConfig jar unpacks and checksum-verifies from the real
-   jar resources. CI runs the same tiers.
+   escapes the constructor, every ITweaker call is a safe no-op), that the
+   embedded OneConfig jar unpacks and checksum-verifies from the real
+   jar resources, that the boot classes reference NO network IO (the
+   unpack is the only runtime source - scanned in the packaged constant
+   pools) and that the build stamp (sha256/version/url) is intact. CI runs
+   the same tiers.
 4. CI runs tiers 2-4 on every pull request and every `develop` push (and
    cuts a prerelease on develop pushes) - `.github/workflows/build.yml` and
    `release.yml`.

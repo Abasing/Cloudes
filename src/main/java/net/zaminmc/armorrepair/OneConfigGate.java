@@ -2,10 +2,10 @@ package net.zaminmc.armorrepair;
 
 /**
  * One cheap, cached check: are OneConfig's classes loadable in this
- * session? The wrapper manifest loads OneConfig at launch; when that
- * failed (a first launch without internet), this gate lets the command
- * answer with a clear explanation WITHOUT touching any OneConfig class -
- * referencing them here would defeat the whole check.
+ * session? The boot tweaker unpacks the runtime built into the jar at
+ * launch; when that failed (a broken unpack, a damaged jar), this gate
+ * lets the command answer with a clear explanation WITHOUT touching any
+ * OneConfig class - referencing them here would defeat the whole check.
  */
 public final class OneConfigGate {
 

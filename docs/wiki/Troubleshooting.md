@@ -5,7 +5,7 @@ First stop for anything odd: `/cloude log` - the mod's own log file (`logs/cloud
 ## OneConfig and the settings screen
 
 **The game warns that the settings framework could not load and /cloude explains the mod stays inactive**
-OneConfig powers the settings and the profiles; it is built into the Cloudes jar and unpacked once into `config/armorrepair/oneconfig/` (checksum-verified). If even that copy cannot load - a full disk, a locked folder or a damaged jar - the mod stays inactive for the session instead of crashing, and tells you so once in chat. The reason is in `logs/cloudes-latest.log`. Fix the disk/folder problem and restart; a machine without a usable copy repairs itself with one online launch (the jar is fetched once, then works offline forever). Nothing was lost meanwhile: your settings are untouched.
+OneConfig powers the settings and the profiles; it is built into the Cloudes jar and unpacked once into `config/armorrepair/oneconfig/` (checksum-verified). If even that copy cannot load - a full disk, a locked folder or a damaged jar - the mod stays inactive for the session instead of crashing, and tells you so once in chat. The reason is in `logs/cloudes-latest.log`. Fix the disk/folder problem and restart; if the message keeps coming back, the jar itself is damaged - install the latest release again. Nothing was lost meanwhile: your settings are untouched.
 
 **F9 does nothing**
 F9 only opens the settings when no other screen is open (a chat field, an inventory or another mod's GUI swallows it on purpose). Check the "Open the settings screen" keybind in the settings, and check that another mod has not grabbed F9 in Options > Controls. `/cloude` (no arguments) opens the same screen.

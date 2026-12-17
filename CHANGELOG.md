@@ -18,7 +18,8 @@ All notable changes to Cloudes are documented here. The format follows
 - When the settings framework still cannot load (a full disk, a locked
   folder, a damaged jar), the mod stays inactive for the session instead
   of ever crashing, explains itself once in chat and in its own log, and
-  repairs itself permanently with one online launch.
+  nothing helps but a restart or a fresh copy of the release jar - there
+  is nothing to download at runtime, by design.
 - The release title is now the mod's real name (was "ArmorRepair").
 
 ## [5.2.0]

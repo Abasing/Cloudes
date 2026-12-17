@@ -7,7 +7,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.net.URLConnection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,13 +32,14 @@ import org.apache.logging.log4j.Logger;
  *      bootstrapper does exactly the same bookkeeping for its wrapper jars,
  *      so this class replicates its fix (reparseSelf): the Cloudes jar is
  *      moved back into FML's mod discovery before mod identification runs.
- *   2. The full OneConfig runtime (a build-time fetch from
- *      repo.polyfrost.org, checksum-stamped by the build) is unpacked ONCE
- *      from inside the Cloudes jar into config/armorrepair/oneconfig/ and
- *      added to the class loaders. An already-valid unpacked copy is
- *      reused, so every later launch is fully offline. Dev builds without
- *      the embedded copy download it once instead - one online launch fixes
- *      them permanently.
+ *   2. The full OneConfig runtime (fetched live from repo.polyfrost.org at
+ *      BUILD time and checksum-stamped by the build) is unpacked ONCE from
+ *      inside the Cloudes jar into config/armorrepair/oneconfig/ and added
+ *      to the class loaders. An already-valid unpacked copy is reused, so
+ *      every later launch is fully offline. The unpack is the ONLY way
+ *      OneConfig's classes enter the game: this boot stage has no network
+ *      code at all - there is nothing to download and nothing to fall back
+ *      to, the embedded copy either loads or the mod runs inert.
  *   3. The REAL OneConfig tweaker (cc.polyfrost.oneconfig.internal.plugin
  *      .asm.OneConfigTweaker, shipped inside the embedded jar) is
  *      instantiated and every ITweaker call is delegated to it - the
@@ -47,11 +47,11 @@ import org.apache.logging.log4j.Logger;
  *
  * If OneConfig is already provided by another mod or a previous seed, the
  * embedded copy is not unpacked and the existing one is used. Every step is
- * wrapped: NOTHING in here may throw or call System.exit. On failure the
- * delegate stays null, the mod's OneConfigGate reports unavailable and the
- * mod answers in its inert mode with a clear chat/log explanation - a
- * restart (online, if this session had no working copy) fixes it
- * permanently.
+ * wrapped: NOTHING in here may throw, call System.exit or touch the
+ * network. On failure the delegate stays null, the mod's OneConfigGate
+ * reports unavailable and the mod answers in its inert mode with a clear
+ * chat/log explanation - a restart retries the unpack, and a jar that
+ * keeps failing is damaged and needs the released jar reinstalled.
  */
 public class OneConfigBootTweaker implements ITweaker {
 
@@ -110,7 +110,7 @@ public class OneConfigBootTweaker implements ITweaker {
     }
 
     // ------------------------------------------------------------------
-    // seed: built-in copy -> unpack -> (dev builds) download once
+    // seed: built-in copy -> unpack once -> reuse forever
     // ------------------------------------------------------------------
 
     private boolean ensureOneConfig() {
@@ -120,40 +120,28 @@ public class OneConfigBootTweaker implements ITweaker {
             File seedDir = new File(SEED_DIR);
             File target = new File(seedDir, SEED_NAME);
 
-            // a previous session already unpacked (or downloaded) a valid
-            // copy - reuse it, no network, no rewrite
+            // a previous launch already unpacked a valid copy - reuse it,
+            // no network, no rewrite
             if (SeedJar.seedValid(target, sha)) {
                 seedState = "reused";
                 addUrls(target);
                 return true;
             }
 
-            // the normal path: unpack the jar embedded in THIS jar
+            // the only path: unpack the jar embedded in THIS jar
             byte[] embedded = readOwnResource(EMBED_JAR);
-            if (embedded != null) {
-                if (SeedJar.writeSeed(target, embedded, sha)) {
-                    addUrls(target);
-                    return true;
-                }
+            if (embedded != null && SeedJar.writeSeed(target, embedded, sha)) {
+                seedState = "ok";
+                addUrls(target);
+                return true;
+            }
+            if (embedded == null) {
+                fail("no built-in OneConfig inside this jar (damaged or "
+                        + "custom-built) - reinstall the released Cloudes jar");
+            } else {
                 fail("could not unpack the built-in OneConfig to " + target.getAbsolutePath()
                         + " (disk full or not writable?)");
-                return false;
             }
-
-            // no embedded copy (dev build): download once - one online
-            // launch fixes this permanently, offline launches afterwards
-            // reuse the unpacked file
-            String url = stamp == null ? null : stamp.get("url");
-            if (url != null && url.length() > 0) {
-                byte[] data = download(url);
-                if (data != null && SeedJar.writeSeed(target, data, sha)) {
-                    seedState = "downloaded";
-                    addUrls(target);
-                    return true;
-                }
-            }
-            fail("no built-in OneConfig in this jar and it could not be fetched "
-                    + "- start the game once with an internet connection");
             return false;
         } catch (Throwable t) {
             fail("could not prepare the built-in OneConfig: " + t);
@@ -335,39 +323,6 @@ public class OneConfigBootTweaker implements ITweaker {
         }
     }
 
-    /** Download the OneConfig jar (dev builds only); null on failure. */
-    private byte[] download(String url) {
-        try {
-            URLConnection con = new URL(url).openConnection();
-            con.setRequestProperty("User-Agent", "Cloudes " + versionStamp()
-                    + " (OneConfig bootstrap)");
-            con.setConnectTimeout(15000);
-            con.setReadTimeout(30000);
-            InputStream in = con.getInputStream();
-            try {
-                ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 20);
-                byte[] buffer = new byte[32768];
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    out.write(buffer, 0, read);
-                    if (out.size() > 64 * 1024 * 1024) {
-                        return null; // implausible - refuse
-                    }
-                }
-                return out.toByteArray();
-            } finally {
-                in.close();
-            }
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private String versionStamp() {
-        Map<String, String> stamp = readStamp();
-        return stamp == null ? "dev" : stamp.get("version");
-    }
-
     /** Record the failure and answer without crashing anything. */
     private void fail(String reason) {
         LOG.warn("Cloudes boot: " + reason);
@@ -377,7 +332,7 @@ public class OneConfigBootTweaker implements ITweaker {
     /**
      * The bootstrap outcome, handed to the mod (which owns the chat/debug
      * reporting): Launch.blackboard "cloudes.oneconfig.boot" ->
-     * {state=ok|external|downloaded|failed, detail=...}.
+     * {state=ok|external|reused|failed, detail=...}.
      */
     private void status(String state, String detail) {
         try {

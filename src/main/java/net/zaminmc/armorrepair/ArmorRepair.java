@@ -179,9 +179,11 @@ public class ArmorRepair {
             if (!configReady) {
                 LOGGER.warn("Cloudes runs without its settings framework: "
                         + "OneConfig could not be loaded this session. It is built "
-                        + "into the jar; a restart repairs this permanently (online "
-                        + "once, if this machine has no usable copy yet). The reason "
-                        + "is in logs/cloudes-latest.log; /cloude explains it too.");
+                        + "into the jar - nothing needs downloading; a restart "
+                        + "retries the unpack, and a jar that keeps failing is "
+                        + "damaged and needs the released jar reinstalled. The "
+                        + "reason is in logs/cloudes-latest.log; /cloude explains "
+                        + "it too.");
                 DebugLog.log("mod", "OneConfig unavailable - the modules stay "
                         + "inactive this session (no crash, defaults not applied)");
                 registerInertNotice();
@@ -316,8 +318,9 @@ public class ArmorRepair {
             mc.thePlayer.addChatMessage(new ChatComponentText(
                     EnumChatFormatting.RED + "[Cloudes] " + EnumChatFormatting.RESET
                             + "The settings framework (built into the mod) could not "
-                            + "load - the mod stays inactive this session. Restart the "
-                            + "game once with internet and it repairs itself. "
+                            + "load - the mod stays inactive this session. Nothing "
+                            + "needs downloading: a restart retries the built-in copy, "
+                            + "and a jar that keeps failing needs a reinstall. "
                             + "Reason: logs/cloudes-latest.log"));
         }
     }

@@ -15,6 +15,10 @@ net.zaminmc.armorrepair
  │                         profile save/load override, F9 keybind, the /cloude UI
  ├─ profile/               ProfileManager + ProfileIo + LegacyMigrator (PURE):
  │                         config/armorrepair/profiles, exports, migration
+ ├─ ocboot/                OneConfigBootTweaker + SeedJar (NOT a mod class): the jar's
+ │                         TweakClass - unpacks the OneConfig runtime built into the
+ │                         jar at launch (checksum-verified, NO network code) and
+ │                         delegates the bootstrap to Polyfrost's real tweaker
  ├─ CloudesCommand         /cloude (/cloudes) - the one command root
  ├─ ArmorRepairHandler     the Forge adapter: tick pump, snapshot builder, output adapter,
  │                         GuiOpenEvent guarded-screen swap

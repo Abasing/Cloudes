@@ -768,3 +768,42 @@ Windows session; mixed-DPI multi-monitor; a per-monitor-DPI-aware JVM;
 negative virtual-desktop origins; GUI scales beyond the live reporter's.
 The runbook is docs/LIVE_TEST.md; a green headless suite is NOT live
 proof.
+
+## 5.3.0 - the boot path loses its download fallback (2026-12-17)
+
+The bundled-OneConfig jar still carried a leftover from the download era:
+when the embedded runtime was missing (a stripped or custom-built jar),
+the boot tweaker fetched it from the stamped URL at launch and the inert
+messages told the player to "restart once with internet". Two problems
+with that: the release jar ALWAYS carries the embedded copy (the build
+fails outright when the artifact cannot be resolved, so the fallback was
+dead code), and a runtime download contradicts the point of the bundling
+- the mod must work with no network, ever, and must not hide a second
+distribution path behind a silent fallback.
+
+Changes:
+
+- `OneConfigBootTweaker` lost `download()`/`versionStamp()` and the
+  URLConnection import. `ensureOneConfig()` now has exactly one source
+  (unpack the embedded copy), one reuse path (checksum-verified disk
+  copy) and one failure mode (inert + reason; "reinstall the released
+  jar" instead of "go online"). The boot states are ok|reused|external|
+  failed - "downloaded" is gone.
+- The four inert messages (main-log warning, one-shot chat notice,
+  `/cloude` unavailable reply, wiki troubleshooting) now say what is
+  true: nothing needs downloading, a restart retries the unpack, a jar
+  that keeps failing is damaged and needs a reinstall.
+- `OneConfigGate` stays - it is the never-crash guarantee when OneConfig's
+  classes are genuinely missing (damaged jar, failed unpack), not a
+  download relic.
+- Boot smoke tier grew two contract checks: the packaged boot classes
+  (constant pools scanned) must reference NO network IO, and the build
+  stamp (sha256/version/url) must be intact - the stamp is also the
+  LGPL source-availability pointer.
+- README's license note now states the bundling terms: OneConfig ships
+  unmodified (LGPL-3 + Polyfrost Additional Terms), license text and
+  exact-artifact provenance inside the jar.
+
+Verified: the embedded jar's sha256 equals the artifact freshly fetched
+from the stamped URL; the boot smoke tier, the 787-check flow rig and
+the 24-check config round-trip all pass on the rebuilt jar.

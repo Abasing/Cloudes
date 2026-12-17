@@ -60,4 +60,4 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [architecture docs](docs/ARCHITE
 
 [MIT](LICENSE.txt) - Copyright (c) 2026 Abasing.
 
-The settings UI and configuration engine are powered by [OneConfig](https://github.com/Polyfrost/OneConfig) by Polyfrost, used under its [LGPL-3.0 license and Additional Terms](LICENSE-OneConfig.txt).
+The settings UI and configuration engine are powered by [OneConfig](https://github.com/Polyfrost/OneConfig) by Polyfrost, shipped unmodified inside the Cloudes jar (the exact artifact is recorded in the jar itself) under its [LGPL-3.0 license and Additional Terms](LICENSE-OneConfig.txt) - the full license text rides along in the jar, and the original artifact is available from Polyfrost's maven repository.
