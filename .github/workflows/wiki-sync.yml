@@ -1,0 +1,59 @@
+name: wiki-sync
+
+# Syncs the user documentation from docs/wiki/ into the GitHub Wiki
+# (Abasing/Cloudes.wiki.git). The wiki git repo materializes only after the
+# wiki was initialized ONCE in the web UI ("Create the first page") - until
+# then this job fails with a clear note; after that, every docs/wiki change
+# (or a manual run) publishes the pages.
+#
+# The pages are the source of truth and live in the repository like any
+# other documentation: reviewable in PRs, versioned with the code.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop, master]
+    paths: [docs/wiki/**]
+
+concurrency:
+  group: wiki-sync
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sync docs/wiki into the GitHub Wiki
+        env:
+          # authored as Abasing, like everything else in the project
+          WIKI_TOKEN: ${{ secrets.ABASING_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone "https://x-access-token:$WIKI_TOKEN@github.com/Abasing/Cloudes.wiki.git" wiki-repo \
+            || {
+              echo "::error::The wiki repo does not exist yet. Open https://github.com/Abasing/Cloudes/wiki once and create the first page (any content) - GitHub materializes the wiki git repo on that first save. Then re-run this workflow; everything after that is automatic."
+              exit 1
+            }
+          cd wiki-repo
+          git config user.name "Abasing"
+          git config user.email "zaminpro2.0@gmail.com"
+          # mirror docs/wiki/*.md into the wiki root (Home, _Sidebar and
+          # every page; deleted pages are removed too)
+          find . -maxdepth 1 -name '*.md' ! -name 'Home.md' ! -name '_Sidebar.md' -delete || true
+          rm -f Home.md _Sidebar.md
+          cp ../docs/wiki/*.md .
+          if [ -n "$(git status --porcelain)" ]; then
+            git add -A
+            git commit -m "Sync the wiki pages from docs/wiki"
+            git push origin master
+            echo "wiki updated"
+          else
+            echo "wiki already up to date"
+          fi
