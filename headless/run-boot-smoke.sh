@@ -28,7 +28,10 @@ fi
 echo "jar: $JAR"
 
 find_jar() { # find_jar <glob>
-    for root in "${GRADLE_USER_HOME:-}" "$HOME/.gradle" /home/z/my-project/gradle-home; do
+    # the CI container runs the gradle wrapper as root (/root/.gradle) while
+    # the job's HOME is /github/home - search every plausible gradle home
+    for root in "${GRADLE_USER_HOME:-}" "$HOME/.gradle" /root/.gradle \
+                /github/home/.gradle ../gradle-home /home/z/my-project/gradle-home; do
         [ -z "$root" ] && continue
         hit=$(command find "$root/caches" -name "$1" ! -name '*sources*' 2>/dev/null | head -1 || true)
         if [ -n "$hit" ]; then echo "$hit"; return; fi

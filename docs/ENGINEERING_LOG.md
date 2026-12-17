@@ -807,3 +807,11 @@ Changes:
 Verified: the embedded jar's sha256 equals the artifact freshly fetched
 from the stamped URL; the boot smoke tier, the 787-check flow rig and
 the 24-check config round-trip all pass on the rebuilt jar.
+
+CI fact (2026-12-17): in the release container the gradle wrapper runs as
+ROOT, so the cache lives in /root/.gradle while the job's HOME is
+/github/home - any script that hunts jars through "$HOME/.gradle" finds
+nothing there. run.sh already knew this; run-boot-smoke.sh now searches
+the same roots, which is why its first CI appearance failed with
+"launchwrapper/forge/jopt/log4j not found in the gradle cache" and cut no
+release (failure safety worked as designed: bump commit pushed, no tag).
