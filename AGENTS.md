@@ -2,7 +2,7 @@
 
 Instructions for anyone (human or agent) developing the Cloudes mod.
 
-**Last updated:** 2026-12-17 (UTC) - the boot path contains no download code (fully self-contained jar)
+**Last updated:** 2026-12-17 (UTC) - live-launch fixes: boot tweaker seeds before probing (LaunchClassLoader double negative cache), F9 keybind really F9 (0x43), helper exe statically linked (libunwind.dll killed it), silent aim vertical sign fixed
 **Last reviewed:** 2026-12-17 (UTC)
 
 Maintenance rule: read this file at the start of every session and check it
@@ -63,7 +63,12 @@ UTC. Keep the file factual and short - a reference, not a diary.
   (checksum-verified against the stamp, reused when valid, atomic
   tmp+rename write; that unpack is the ONLY way OneConfig's classes enter
   the game - the boot stage has no network code at all, a jar without the
-  embedded copy simply stays inert), adds
+  embedded copy simply stays inert). There is exactly ONE findClass, and
+  it runs AFTER the seed is on the classloader plus a defensive purge of
+  launchwrapper's TWO negative caches (`invalidClasses` +
+  `negativeResourceCache`) - a findClass before the seed poisons both and
+  wedges the bootstrap permanently (the 5.3.0-68/69 live-launch failure;
+  the boot smoke tier reproduces it). It then adds
   it to both class loaders, re-registers the Cloudes jar for FML mod
   discovery (a TweakClass jar lands on FML's `ignoredModFiles`; the same
   reparse the real OneConfig bootstrapper does for wrapper jars) and
@@ -91,7 +96,10 @@ UTC. Keep the file factual and short - a reference, not a diary.
   `.corrupted-<timestamp>`, never deleted. Import sections are defined once
   in `CloudesConfig` (`SECTION_*` - every field in exactly one section):
   `macros`, `options`, `aim-assist`, `macro-settings`, `general-settings`.
-  F9 opens the settings screen (`openGuiKey`, rebindable, persisted); the
+  F9 opens the settings screen (`openGuiKey`, rebindable, persisted;
+  the default is 0x43 = LWJGL KEY_F9 - 0x42 is KEY_F8, the mistake behind
+  the "F9 does nothing" report, and normalize() lifts a stored 0x42 to
+  0x43); the
   base-class `openGui()` is overridden so OneConfig's own "opening
   behavior" preference can never redirect F9 to the global browser.
 - **gson quirk (load-bearing):** the game ships gson 2.2.4 and OneConfig
@@ -153,8 +161,11 @@ into one commit.
   shell. `GRADLE_USER_HOME=/home/z/my-project/gradle-home` holds the whole
   ForgeGradle cache (~12 s builds when warm).
 - Rust (stable + `x86_64-pc-windows-gnu` target) for the helper exe; llvm-mingw
-  supplies the cross linker (empty libgcc stub archives + `-C link-arg=-lunwind`,
-  see TOOLCHAIN.md).
+  supplies the cross linker (libgcc.a/libgcc_eh.a as copies of the STATIC
+  libunwind.a satisfy rustc's -lgcc, and `native/.cargo/config.toml` pins
+  `crt-static` - the shipped exe must link the unwinder statically,
+  llvm-mingw's dynamic libunwind.dll exists on no Windows machine and the
+  loader killed every exe that needed it; see TOOLCHAIN.md).
 - Decompiled vanilla sources live in the forgeBin jar inside the gradle cache
   (`tools/cfr.jar` decompiles single classes) - verify 1.8.9 APIs against them,
   never from memory.
@@ -169,7 +180,9 @@ Client mod + external helper exe, split by responsibility:
 - The **helper exe** (`native/`, Rust crate `CloudesHelper` 5.x, protocol
   documented in `docs/HELPER_PROTOCOL.md`) performs the real operations:
   window messages for keys, `SendInput` for cursor moves and mouse buttons.
-  Unpacked from the jar to `config/armorrepair/` and owned by the mod.
+  Statically linked (crt-static + static unwinder): only Windows' own DLLs
+  (kernel32/user32/ws2_32/UCRT) stay imports. Unpacked from the jar to
+  `config/armorrepair/` and owned by the mod.
 - The exe hosts isolated modules behind a supervisor (`native/src/supervisor.rs`):
   the Armor-Repair Helper Module, the AimAssist Module and the AutoTools
   Module. A module crash is answered `ERR MODULE <name>` and that module
@@ -245,9 +258,12 @@ Run the relevant tier for the change; all are headless.
    any launch environment and verifies the never-crash contract (nothing
    escapes the constructor, every ITweaker call is a safe no-op), that the
    embedded OneConfig jar unpacks and checksum-verifies from the real
-   jar resources, that the boot classes reference NO network IO (the
-   unpack is the only runtime source - scanned in the packaged constant
-   pools) and that the build stamp (sha256/version/url) is intact. CI runs
+   jar resources, that the seed jar CONTAINS the bootstrapper class, that
+   the boot classes reference NO network IO (the unpack is the only
+   runtime source - scanned in the packaged constant pools), that the
+   build stamp (sha256/version/url) is intact and that the LaunchClassLoader
+   negative-cache poisoning is real and the boot tweaker's dual purge
+   restores the load (reproduced on a real LaunchClassLoader). CI runs
    the same tiers.
 4. CI runs tiers 2-4 on every pull request and every `develop` push (and
    cuts a prerelease on develop pushes) - `.github/workflows/build.yml` and

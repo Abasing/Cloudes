@@ -22,6 +22,33 @@ All notable changes to Cloudes are documented here. The format follows
   is nothing to download at runtime, by design.
 - The release title is now the mod's real name (was "ArmorRepair").
 
+### Fixed
+
+- **F9 opens the settings screen now** - two bugs stacked on top of each
+  other: the built-in settings framework failed to start on every launch
+  (a failed classloader probe wedged it permanently, so the screen, the
+  keybinds and `/cloude open` did nothing at all), and on top of that the
+  "F9" keybind was actually registered on F8 (0x42, LWJGL's KEY_F8 -
+  a comment said KEY_F9, the code said F8). Profiles that were saved with
+  the wrong key are moved to F9 automatically; a deliberate F8 binding was
+  impossible, the screen described the key as F9 all along.
+- **The aim assist no longer pulls the camera straight down** in silent
+  mode: the vertical correction was applied in the opposite direction
+  (setAngles reads its pitch input as a mouse delta, positive = up, while
+  the correction is in degrees, positive = down) and walked the camera
+  into the pitch clamp. The external path mirrors the corrected mapping,
+  so silent and non-silent mode now aim at the target. When the helper exe
+  is not answering, the mod stops re-asking it every tick (two seconds
+  between attempts) and the log stops flooding one line per tick.
+- **The helper exe starts on machines without developer toolchains**: the
+  shipped exe depended on `libunwind.dll`, a file that only exists inside
+  the llvm-mingw build environment - no Windows installation carries it,
+  so the exe died before its own main() and every repair/aim input fell
+  back to the packet/direct path. The exe is now statically linked (the
+  remaining runtime DLLs are Windows' own UCRT components, present on
+  Windows 8.1+). A helper that still fails to start now reports its exit
+  code and output in the mod's log instead of a bare "no answer".
+
 ## [5.2.0]
 
 The configuration release: the whole config stack is replaced by OneConfig

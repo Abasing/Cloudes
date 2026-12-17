@@ -815,3 +815,54 @@ nothing there. run.sh already knew this; run-boot-smoke.sh now searches
 the same roots, which is why its first CI appearance failed with
 "launchwrapper/forge/jopt/log4j not found in the gradle cache" and cut no
 release (failure safety worked as designed: bump commit pushed, no tag).
+
+## 5.3.0 - the live launch report: three stacked bugs behind "nothing works" (2026-12-17)
+
+First real-launch feedback on the bundled OneConfig build, with the mod's
+own log attached. Three independent bugs, each invisible to every headless
+tier:
+
+1. **LaunchClassLoader poisons itself twice.** The boot tweaker probed for
+   OneConfig's tweaker class (`findClass`) BEFORE the seed jar was on the
+   classloader. launchwrapper remembers every name a failed findClass
+   returned in `invalidClasses` and refuses that name forever - even after
+   its jar was added. And `getClassBytes` keeps a SECOND negative cache
+   (`negativeResourceCache`): with only the first purged, findClass gets
+   null bytes and dies of an NPE inside defineClass. Net effect: every
+   launch failed with "OneConfig classes loaded but the bootstrapper
+   failed: ClassNotFoundException" while the API classes still loaded -
+   persistence worked, the entire GUI/event machinery did not (F9 and
+   `/cloude open` dead, no crash, no message). Fix: seed first, then ONE
+   findClass, then purge BOTH caches defensively (anything else that ever
+   probed the name would poison them the same way). The boot smoke tier
+   now reproduces the poisoning on a real LaunchClassLoader and proves
+   the purge restores the load; it also asserts the seed jar contains the
+   tweaker class entry.
+
+2. **The "F9" keybind was on F8.** `new OneKeyBind(0x42)` - the comment
+   said LWJGL KEY_F9, the code said KEY_F8 (0x42=66, F9=0x43=67). Even
+   with a working bootstrap, F9 did nothing and F8 opened the screen.
+   Profiles saved by the old builds carry 66; normalize() lifts exactly
+   that value to 67 (a deliberate F8 binding was impossible - the UI
+   described the key as F9 all along). Lesson: never hand-write a hex
+   keycode for a key the player sees by name - use the Keyboard constant,
+   like the G/V/B keybinds (which were correct).
+
+3. **The helper exe shipped a DLL no Windows machine has.** llvm-mingw
+   links its unwinder as libunwind.dll - a file that exists only inside
+   the toolchain. The loader killed the exe before main() in every launch
+   since the helper existed ("no answer to HELLO", instant death, every
+   aim/repair input silently on the fallback path). The exit code was the
+   only witness and was never captured. Fix: crt-static + the static
+   libunwind archive (the local toolchain gets libgcc.a/libgcc_eh.a as
+   copies of it, because rustc always passes -lgcc; the remaining
+   api-ms-win-crt-* imports are Windows' own UCRT). Handshake failures now
+   append the process exit code and any captured output.
+
+And the aim bug the exe death exposed: the silent mode passed a DEGREE
+correction straight into setAngles, whose pitch input is a MOUSE delta
+(positive = up) - vertically inverted aim that walks the camera into the
+pitch clamp ("it just looks down and does nothing"; targets above drive
+it down to +90 and it sticks). The external path mirrored that inversion
+"for 1:1 behavior". Both directions corrected; the 2s helper-failure memo
+ends the per-tick retry storm the 12:39 log flood showed.
