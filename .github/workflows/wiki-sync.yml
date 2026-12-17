@@ -36,11 +36,10 @@ jobs:
           WIKI_TOKEN: ${{ secrets.ABASING_TOKEN }}
         run: |
           set -euo pipefail
-          git clone "https://x-access-token:$WIKI_TOKEN@github.com/Abasing/Cloudes.wiki.git" wiki-repo \
-            || {
-              echo "::error::The wiki repo does not exist yet. Open https://github.com/Abasing/Cloudes/wiki once and create the first page (any content) - GitHub materializes the wiki git repo on that first save. Then re-run this workflow; everything after that is automatic."
-              exit 1
-            }
+          git clone "https://x-access-token:$WIKI_TOKEN@github.com/Abasing/Cloudes.wiki.git" wiki-repo || {
+            echo "::warning::The wiki repo does not exist yet, so there is nothing to sync into. ONE-TIME STEP: open https://github.com/Abasing/Cloudes/wiki and create the first page (any content) - GitHub materializes the wiki git repo on that first save. Re-run this workflow (or push another docs/wiki change) afterwards; everything after that is automatic."
+            exit 0
+          }
           cd wiki-repo
           git config user.name "Abasing"
           git config user.email "zaminpro2.0@gmail.com"
