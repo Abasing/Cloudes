@@ -62,6 +62,12 @@ public class AimAssistHandler {
    private Object lastWorldKey;
    /** True while the retained target's line of sight is blocked (grace). */
    private boolean targetFrozen;
+   /**
+    * Until when the external path stays skipped after a helper failure
+    * (ms epoch) - a dead helper must not be re-asked every single tick
+    * (the 5.3.0 log carried one line per tick per second for minutes).
+    */
+   private long externalBlockedUntil;
 
    @SubscribeEvent
    public void onClientTick(ClientTickEvent event) {
@@ -339,7 +345,16 @@ public class AimAssistHandler {
             this.mc.thePlayer.rotationYaw = currentYaw + yawDelta;
             this.mc.thePlayer.rotationPitch = currentPitch + pitchDelta;
          } else {
-            this.mc.thePlayer.setAngles(yawDelta, pitchDelta);
+            // setAngles reads its pitch input as a MOUSE delta (positive =
+            // look UP - vanilla subtracts it from the pitch); pitchDelta is
+            // a correction in DEGREES (positive = target below = look
+            // DOWN). Passing it straight through aimed vertically INVERTED
+            // and walked the camera into the pitch clamp (the 5.3.0 "it
+            // just looks down and does nothing" report). The negation maps
+            // the correction onto the mouse convention; the 0.15 scaling
+            // (silent mode's subtle movement) is setAngles' own behavior
+            // and stays.
+            this.mc.thePlayer.setAngles(yawDelta, -pitchDelta);
          }
       }
    }
@@ -349,11 +364,12 @@ public class AimAssistHandler {
     * into raw mouse counts with the vanilla sensitivity curve
     * ({@link AimMouseMath}) and sends it as a real relative mouse move.
     *
-    * The built-in silent mode applies its delta through setAngles - which
-    * scales BOTH axes by 0.15 and (a quirk of the original implementation
-    * that is kept for 1:1 behavior) applies the pitch in the OPPOSITE
-    * direction of the non-silent path; the external conversion mirrors
-    * exactly that effective per-tick camera change, including the quirk.
+    * The silent mode applies its delta through setAngles - which scales
+    * BOTH axes by 0.15 and reads its pitch input as a MOUSE delta (positive
+    * = up), the opposite sign of the degree correction. The direct silent
+    * path therefore negates the pitch (see aimAtTarget) and this
+    * conversion mirrors that corrected mapping: the camera change is the
+    * same whichever path a tick takes.
     *
     * @return true when the move was handed to the helper (or the computed
     *         counts were zero - nothing to move), false when the caller
@@ -361,6 +377,12 @@ public class AimAssistHandler {
     */
    private boolean aimExternal(float yawDelta, float pitchDelta) {
       if (!CloudesConfig.aimHelperAim) {
+         return false;
+      }
+      // a dead or failing helper is not re-asked per tick: for two seconds
+      // every correction goes straight to the direct rotation instead
+      long now = System.currentTimeMillis();
+      if (now < this.externalBlockedUntil) {
          return false;
       }
       // the cinematic camera's smoothing filter spreads one input over many
@@ -374,7 +396,7 @@ public class AimAssistHandler {
             yawDelta * (CloudesConfig.aimSilent ? 0.15F : 1.0F));
       int dy = AimMouseMath.pitchCounts(this.mc.gameSettings.mouseSensitivity,
             this.mc.gameSettings.invertMouse,
-            pitchDelta * (CloudesConfig.aimSilent ? -0.15F : 1.0F));
+            pitchDelta * (CloudesConfig.aimSilent ? 0.15F : 1.0F));
       if (dx == 0 && dy == 0) {
          return true;   // correction smaller than one mouse count this tick
       }
@@ -386,8 +408,9 @@ public class AimAssistHandler {
          // dead helper / refused (ERR FOCUS = alt-tabbed, ERR SEND,
          // ERR MODULE = the aim module restarted): the direct rotation
          // covers this tick - the assist never skips a beat
+         this.externalBlockedUntil = System.currentTimeMillis() + 2000;
          DebugLog.log("aim", "external aim unavailable (" + e.getMessage()
-               + ") - direct rotation this tick");
+               + ") - direct rotation for the next 2 s");
          return false;
       }
    }
