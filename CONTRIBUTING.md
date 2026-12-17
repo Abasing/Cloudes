@@ -54,6 +54,7 @@ export GRADLE_USER_HOME=<path-to-cache>
 bash native/protocol_test.sh          # helper protocol regression
 ./gradlew --no-daemon build           # the mod jar
 bash headless/run.sh                  # headless end-to-end suite
+bash headless/run-oc-probe.sh         # headless config round-trip (real OneConfig)
 ```
 
 CI runs all of these plus a mingw compile check on every pull request

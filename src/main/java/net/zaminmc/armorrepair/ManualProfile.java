@@ -33,20 +33,21 @@ package net.zaminmc.armorrepair;
  * replayed, but the samples are STILL recorded - the profile keeps
  * improving in the background either way, exactly as requested.
  *
- * Persistence (ArmorRepairConfig.loadManualProfile/saveManualProfile) keeps
- * the whole profile across restarts as plain arrays in
- * config/armorrepair-profile.cfg.
+ * Persistence keeps the whole profile across restarts: the samples are
+ * part of the active profile (CloudesConfig.repairProfile).
  */
 public final class ManualProfile {
 
+    // the constants are marked transient so the profile's gson (which
+    // serializes statics for the option fields) never writes or reads them
     /** The replay never fires earlier than this (the first syncs need a moment). */
-    public static final int MIN_DELAY_TICKS = 10;   // 0.5 s
+    public static final transient int MIN_DELAY_TICKS = 10;   // 0.5 s
     /** A learned delay beyond this is meaningless to mimic (the watch itself waits). */
-    public static final int MAX_DELAY_TICKS = 160;  // 8 s
+    public static final transient int MAX_DELAY_TICKS = 160;  // 8 s
     /** The rolling window the median is computed over. */
-    public static final int MEDIAN_WINDOW = 8;
+    public static final transient int MEDIAN_WINDOW = 8;
     /** Ring capacity. */
-    public static final int MAX_SAMPLES = 16;
+    public static final transient int MAX_SAMPLES = 16;
 
     private int[] delays = new int[MAX_SAMPLES];
     private String[] sources = new String[MAX_SAMPLES];
@@ -239,9 +240,9 @@ public final class ManualProfile {
     }
 
     /**
-     * Rebuild a profile from its saved arrays (the
-     * ArmorRepairConfig.loadManualProfile path). Nulls/short arrays are
-     * tolerated - a hand-edited config must never crash the game.
+     * Rebuild a profile from its saved arrays (the migration path).
+     * Nulls/short arrays are tolerated - a hand-edited file must never
+     * crash the game.
      */
     public static ManualProfile load(int[] delays, String[] sources, int ema,
                                      int replaysSent, int replaySuccesses,

@@ -20,4 +20,16 @@ public interface Logger {
     void error(String message);
 
     void debug(String message);
+
+    // OneConfig's config core traces with varargs placeholders; everything
+    // below is inert in the stub (the real default level)
+    void trace(String message, Object... params);
+
+    void info(String message, Object... params);
+
+    void warn(String message, Object... params);
+
+    void error(String message, Object... params);
+
+    void debug(String message, Object... params);
 }

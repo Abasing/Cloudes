@@ -406,7 +406,9 @@ public class CloudesConfig extends Config {
             if (pm.getActive() == null) {
                 pm.setActive(ProfileManager.DEFAULT_PROFILE);
             }
-            persist();
+            // instance context: `instance` is not assigned until the
+            // constructor returns, so the first save goes through `this`
+            save();
         } else {
             String active = pm.getActive();
             if (active == null || !pm.exists(active)) {
@@ -491,7 +493,7 @@ public class CloudesConfig extends Config {
                     manager.markMigrated();
                 }
             }
-            persist();
+            save();
             pendingNotice = "The " + name + " profile was damaged and could not be "
                     + "loaded - it was kept as a .corrupted file and the settings were "
                     + "rebuilt. Details are in logs/cloudes-latest.log.";

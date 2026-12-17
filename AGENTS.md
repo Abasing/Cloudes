@@ -2,7 +2,7 @@
 
 Instructions for anyone (human or agent) developing the Cloudes mod.
 
-**Last updated:** 2026-12-17 (UTC) - OneConfig config stack, profiles, /cloude
+**Last updated:** 2026-12-17 (UTC) - OneConfig config stack, profiles, /cloude, round-trip probe
 **Last reviewed:** 2026-12-17 (UTC)
 
 Maintenance rule: read this file at the start of every session and check it
@@ -211,7 +211,12 @@ Run the relevant tier for the change; all are headless.
    writes, validation, quarantine, name rules, exports; and the legacy
    config migration: every category, quoted strings, lists, the learned
    profile and the macros). The staleness guard fails when sources are
-   newer than `build/classes/main`, so build first.
+   newer than `build/classes/main`, so build first. Then
+   `bash headless/run-oc-probe.sh` - loads the REAL `CloudesConfig` with
+   the REAL OneConfig jars on the classpath (no Minecraft) and round-trips
+   the whole lifecycle: first-launch creation, setter persistence, disk
+   edits on load, create/switch/clone independence, export + section
+   imports, corruption recovery (23 checks).
 4. CI runs tiers 2-4 on every pull request and every `develop` push (and
    cuts a prerelease on develop pushes) - `.github/workflows/build.yml` and
    `release.yml`.
@@ -219,10 +224,10 @@ Run the relevant tier for the change; all are headless.
 What the headless rig CANNOT test (be honest in reports): the OneConfig UI
 itself (NanoVG rendering), the F9 keybind path, command registration
 (ClientCommandHandler) and tab completion in chat, the wrapper's runtime
-download, and the exe on real Windows. `CloudesConfig`'s field layer and
-the whole `profile` package run headlessly; `CloudesConfig`'s own
-save/load round-trip needs OneConfig classes at runtime and is verified by
-compile + the profile-package tests standing in for the IO path.
+download, and the exe on real Windows. `CloudesConfig`'s own save/load
+round-trip IS covered by the `run-oc-probe.sh` tier (OneConfig's option
+reflection runs headlessly); only the rendering and the key/commands stay
+in-game-only.
 
 New logic goes into pure, Minecraft-free classes where possible so the
 headless rig can test it (see `MacroStore`, `MacroEngine`, `ToolSelector`,

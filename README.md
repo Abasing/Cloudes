@@ -45,11 +45,12 @@ Java 8 (ForgeGradle 2.1 needs it), Gradle 2.14.1 (the wrapper works) and, for th
 (cd native && cargo test)            # helper: shared math + crash-isolation contract
 bash native/protocol_test.sh         # helper: full wire-protocol regression
 bash headless/run.sh                 # headless END-TO-END test (773 checks)
+bash headless/run-oc-probe.sh        # headless config round-trip (real OneConfig, 23 checks)
 ```
 
 ## Development status
 
-Active. Development happens on `develop` (pushes cut dev prereleases); `master` holds what the author has merged as stable. The testing story is tiered and headless: fast helper unit tests per change, the protocol regression and the real-flow headless suite (773 checks, including the profile storage and the config migration) at checkpoints and in CI - no graphical environment needed for any of it.
+Active. Development happens on `develop` (pushes cut dev prereleases); `master` holds what the author has merged as stable. The testing story is tiered and headless: fast helper unit tests per change, the protocol regression, the real-flow headless suite (773 checks, including the profile storage and the config migration) and the config round-trip probe (the real config class against the real OneConfig engine) at checkpoints and in CI - no graphical environment needed for any of it.
 
 ## Contributing
 

@@ -7,9 +7,10 @@ package org.apache.logging.log4j;
  * takes precedence whenever run.sh finds one; this stub exists so the test
  * never depends on cache layout.
  *
- * It provides exactly the surface NativeFlow uses: getLogger(String) and
- * info/warn/error/debug(String). Nothing about the flow logic is stubbed -
- * the engine under test is the real, shipped class.
+ * It provides exactly the surface the tests use: getLogger(String),
+ * getLogger(Class) and info/warn/error/debug(String). Nothing about the
+ * logic under test is stubbed - the engine under test is the real, shipped
+ * class.
  */
 public final class LogManager {
 
@@ -18,5 +19,9 @@ public final class LogManager {
 
     public static Logger getLogger(String name) {
         return new StubLogger(name);
+    }
+
+    public static Logger getLogger(Class<?> clazz) {
+        return new StubLogger(clazz == null ? "stub" : clazz.getSimpleName());
     }
 }

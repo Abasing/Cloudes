@@ -28,4 +28,24 @@ final class StubLogger implements Logger {
     public void debug(String message) {
         // quiet by default - mirrors the real default log level
     }
+
+    public void trace(String message, Object... params) {
+        // quiet
+    }
+
+    public void info(String message, Object... params) {
+        info(message);
+    }
+
+    public void warn(String message, Object... params) {
+        warn(message);
+    }
+
+    public void error(String message, Object... params) {
+        error(message);
+    }
+
+    public void debug(String message, Object... params) {
+        // quiet
+    }
 }
