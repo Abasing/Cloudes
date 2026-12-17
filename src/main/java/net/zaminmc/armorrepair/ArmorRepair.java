@@ -176,6 +176,17 @@ public class ArmorRepair {
             net.minecraftforge.client.ClientCommandHandler.instance
                     .registerCommand(new net.zaminmc.armorrepair.bow.BowHelperCommand());
 
+            // 5.1.0: the TEXT MACROS - the 5zig text-macro system rebuilt
+            // for Cloudes (chords of up to five keys, autoSend vs chat
+            // prefill, config/armorrepair/macros.json, /macro GUI)
+            net.zaminmc.armorrepair.macro.MacroManager.init(
+                    ArmorRepairConfig.getConfigDir());
+            MinecraftForge.EVENT_BUS.register(
+                    new net.zaminmc.armorrepair.macro.MacroHandler());
+            net.minecraftforge.client.ClientCommandHandler.instance
+                    .registerCommand(new net.zaminmc.armorrepair.macro.MacroCommand());
+
+
             // v3.0.0: own the external helper exe for the whole session. It is
             // started in the background (non-blocking) and dies automatically
             // when Minecraft exits (shutdown hook + stdin EOF + pid watch in
@@ -214,6 +225,14 @@ public class ArmorRepair {
     }
 
     public ArmorRepairHandler getHandler() {
+        return handler;
+    }
+
+    /**
+     * The live client handler for static module glue (null before init) -
+     * the macro module's flow-busy gate reads the brain state through it.
+     */
+    public static ArmorRepairHandler activeHandler() {
         return handler;
     }
 }

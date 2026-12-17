@@ -13,6 +13,11 @@ import net.zaminmc.armorrepair.aim.AimMouseMath;
 import net.zaminmc.armorrepair.aim.TargetEngine;
 import net.zaminmc.armorrepair.bow.BowHelper;
 import net.zaminmc.armorrepair.bow.BowPort;
+import net.zaminmc.armorrepair.macro.MacroEngine;
+import net.zaminmc.armorrepair.macro.MacroKeys;
+import net.zaminmc.armorrepair.macro.MacroPlaceholders;
+import net.zaminmc.armorrepair.macro.MacroStore;
+import net.zaminmc.armorrepair.macro.TextMacro;
 
 /**
  * THE HEADLESS LIVE TEST - runs the REAL exe-flow engine ({@link NativeFlow},
@@ -153,6 +158,7 @@ public final class HeadlessTest {
         scenarioTargetEngine();
         scenarioAimFreezeBracket();
         scenarioAimMouseMath();
+        scenarioTextMacros();
 
         System.out.println();
         for (String f : failureLines) {
@@ -3677,6 +3683,124 @@ public final class HeadlessTest {
         double yawSilentApplied = yawSilentCounts * 1.0D * 0.15D;
         check("aimmath: silent yaw applies 0.15x like setAngles",
                 Math.abs(yawSilentApplied - 2.0 * 0.15) <= 0.15D / 2.0D);
+    }
+
+    // ------------------------------------------------------------ text macros
+
+    /**
+     * 5.1.0: the 5zig-derived text-macro module, headless end to end:
+     * the store round-trip, sanitization, damaged-file recovery, the
+     * chord latch state machine and the key-capture helpers. The MC
+     * glue (fire -> send/prefill) runs in the live game only.
+     */
+    private static void scenarioTextMacros() throws Exception {
+        System.out.println();
+        System.out.println("== TEXT MACROS (5zig-derived) ==");
+        File dir = Files.createTempDirectory("ar-macros").toFile();
+        File store = new File(dir, "macros.json");
+
+        // a clean save -> load round trip keeps chords, messages, autoSend
+        List<TextMacro> written = new ArrayList<TextMacro>();
+        List<Integer> chord = new ArrayList<Integer>();
+        chord.add(30); chord.add(18); // A + E, unsorted on purpose
+        written.add(new TextMacro(chord, "/kit pvp", true));
+        List<Integer> chord2 = new ArrayList<Integer>();
+        chord2.add(35);
+        written.add(new TextMacro(chord2, "gg", false));
+        check("macros: save succeeded", MacroStore.save(store, written));
+        List<TextMacro> read = MacroStore.load(store);
+        check("macros: round trip keeps both entries", read.size() == 2);
+        check("macros: chord re-sorted on save", read.get(0).getKeys().size() == 2
+                && read.get(0).getKeys().get(0) == 18
+                && read.get(0).getKeys().get(1) == 30);
+        check("macros: message kept", "/kit pvp".equals(read.get(0).getMessage()));
+        check("macros: autoSend kept", read.get(0).isAutoSend());
+        check("macros: prefill flag kept", !read.get(1).isAutoSend());
+        check("macros: loaded latches start re-armed", !read.get(0).pressed);
+
+        // sanitization: dups, >5 keys, oversized message, empty entries
+        List<Integer> dup = new ArrayList<Integer>();
+        dup.add(30); dup.add(30); dup.add(18);
+        List<Integer> long_chord = new ArrayList<Integer>();
+        for (int k = 60; k < 70; k++) long_chord.add(k);
+        String huge = "";
+        for (int i = 0; i < 300; i++) huge += "x";
+        List<TextMacro> messy = new ArrayList<TextMacro>();
+        messy.add(new TextMacro(dup, huge, true));            // capped everywhere
+        messy.add(new TextMacro(new ArrayList<Integer>(), "", true)); // empty
+        messy.add(new TextMacro(long_chord, "hi", true));     // 10 keys -> 5
+        MacroStore.sanitize(messy);
+        check("macros: empty entry dropped by sanitize", messy.size() == 2);
+        check("macros: duplicate keys deduped", messy.get(0).getKeys().size() == 2);
+        check("macros: message capped at the chat limit",
+                messy.get(0).getMessage().length() == MacroStore.MAX_MESSAGE);
+        check("macros: chord capped at five keys",
+                messy.get(1).getKeys().size() == MacroKeys.MAX_KEYS);
+
+        // a damaged file is quarantined, the store starts empty
+        Files.write(store.toPath(),
+                "{\"macros\":[{\"keys\":[30], \"message\": ".getBytes(StandardCharsets.UTF_8));
+        List<TextMacro> broken = MacroStore.load(store);
+        check("macros: damaged file loads as empty", broken.isEmpty());
+        check("macros: damaged file quarantined as .broken",
+                new File(dir, "macros.json.broken").isFile() && !store.isFile());
+        new File(dir, "macros.json.broken").delete();
+
+        // the chord state machine: fire once per hold, re-arm on release
+        List<TextMacro> live = new ArrayList<TextMacro>();
+        List<Integer> c = new ArrayList<Integer>();
+        c.add(30); c.add(32); // A + D held together
+        TextMacro chordMacro = new TextMacro(c, "hello", true);
+        TextMacro single = new TextMacro(new ArrayList<Integer>(), "one", true);
+        single.getKeys().add(33);
+        TextMacro unfinished = new TextMacro(new ArrayList<Integer>(), "no keys", true);
+        live.add(chordMacro); live.add(single); live.add(unfinished);
+        MacroEngine.KeyState down = new MacroEngine.KeyState() {
+            public boolean isDown(int key) { return key == 30 || key == 32 || key == 33; }
+        };
+        MacroEngine.KeyState none = new MacroEngine.KeyState() {
+            public boolean isDown(int key) { return false; }
+        };
+        List<TextMacro> fired = MacroEngine.tick(live, none);
+        check("macros: no fire while no key is down", fired.isEmpty());
+        fired = MacroEngine.tick(live, down);
+        check("macros: complete chord fires on the first held tick",
+                fired.size() == 2 && fired.contains(chordMacro)
+                        && fired.contains(single));
+        fired = MacroEngine.tick(live, down);
+        check("macros: a held chord does not re-fire (the latch)",
+                fired.isEmpty());
+        MacroEngine.tick(live, none);
+        fired = MacroEngine.tick(live, down);
+        check("macros: re-pressed chord fires again after the release",
+                fired.size() == 2);
+        check("macros: the unfinished entry never fired",
+                !unfinished.pressed);
+
+        // key capture: dedupe, sorted, capped, and the stop signal
+        List<Integer> captured = new ArrayList<Integer>();
+        check("keys: capture stops exactly at five",
+                !MacroKeys.addKey(captured, 44) && !MacroKeys.addKey(captured, 20)
+                        && !MacroKeys.addKey(captured, 31) && !MacroKeys.addKey(captured, 2)
+                        && MacroKeys.addKey(captured, 50));
+        check("keys: the chord is sorted", captured.get(0) == 2 && captured.get(4) == 50);
+        List<Integer> dupTest = new ArrayList<Integer>(captured);
+        MacroKeys.addKey(dupTest, 44); // already in the chord
+        check("keys: a duplicate key never enters the chord",
+                dupTest.size() == MacroKeys.MAX_KEYS);
+
+        // host:port parsing for the ${server-ip}/${server-port} placeholders
+        String[] hp = MacroPlaceholders.splitHostPort("play.example.net:25565", "25565");
+        check("placeholders: host:port splits", "play.example.net".equals(hp[0])
+                && "25565".equals(hp[1]));
+        hp = MacroPlaceholders.splitHostPort("play.example.net", "25565");
+        check("placeholders: bare host keeps the default port",
+                "play.example.net".equals(hp[0]) && "25565".equals(hp[1]));
+        hp = MacroPlaceholders.splitHostPort("[2001:db8::1]:25575", "25565");
+        check("placeholders: an IPv6 literal keeps its colons",
+                "[2001:db8::1]".equals(hp[0]) && "25575".equals(hp[1]));
+
+        deleteDir(dir);
     }
 
     // ------------------------------------------------------------- plumbing

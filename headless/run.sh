@@ -68,8 +68,29 @@ else
     LOG4J_CP=""
 fi
 
-# classpath order matters: classes, then the real jar (if any), then the stub
-CP="$CLASSES${LOG4J_CP:+:$LOG4J_CP}:$OUT/stubs"
+# 5.1.0: the macro store parses macros.json with Gson (the same jar the
+# game ships) - find it next to the log4j jar so the headless rig can run
+# MacroStore without the game on the classpath
+GSON=""
+if [ "${HEADLESS_FORCE_LOG4J_STUB:-0}" != "1" ]; then
+    for root in "${GRADLE_USER_HOME:-}" "$HOME/.gradle" /root/.gradle \
+                /github/home/.gradle ../gradle-home \
+                /home/z/my-project/gradle-home; do
+        [ -z "$root" ] && continue
+        hit=$(find "$root" -name 'gson-*.jar' ! -name '*sources*' 2>/dev/null | head -1 || true)
+        if [ -n "$hit" ]; then GSON="$hit"; break; fi
+    done
+fi
+if [ -n "$GSON" ]; then
+    echo "gson: real jar at $GSON"
+    GSON_CP="$GSON"
+else
+    echo "gson: no jar found - MacroStore scenarios will be skipped"
+    GSON_CP=""
+fi
+
+# classpath order matters: classes, then the real jars (if any), then the stub
+CP="$CLASSES${LOG4J_CP:+:$LOG4J_CP}${GSON_CP:+:$GSON_CP}:$OUT/stubs"
 
 echo "== compiling the simulator =="
 "$JDK8/bin/javac" -encoding UTF-8 -cp "$CP" \
