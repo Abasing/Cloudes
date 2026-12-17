@@ -2,7 +2,7 @@
 
 Instructions for anyone (human or agent) developing the Cloudes mod.
 
-**Last updated:** 2026-12-17 (UTC) - OneConfig config stack, profiles, /cloude, round-trip probe
+**Last updated:** 2026-12-17 (UTC) - gson 2.2.4 exclusion quirk recorded
 **Last reviewed:** 2026-12-17 (UTC)
 
 Maintenance rule: read this file at the start of every session and check it
@@ -77,6 +77,12 @@ UTC. Keep the file factual and short - a reference, not a diary.
   F9 opens the settings screen (`openGuiKey`, rebindable, persisted); the
   base-class `openGui()` is overridden so OneConfig's own "opening
   behavior" preference can never redirect F9 to the global browser.
+- **gson quirk (load-bearing):** the game ships gson 2.2.4 and OneConfig
+  uses THAT gson at runtime - custom `ExclusionStrategy`s are silently
+  ignored by it. Field-level exclusions must use modifiers (transient) or
+  be done in the wrapper (`save()`/`load()` strip the OneConfig base-class
+  `enabled`/`canToggle` keys). The `ManualProfile` constants are transient
+  static finals so the option gson never writes them.
 - The legacy `armorrepair.cfg`, `armorrepair-profile.cfg` and
   `config/armorrepair/macros.json` are migrated ONCE into the first profile
   (`LegacyMigrator`, own .cfg parser - OneConfig's `CfgMigrator` corrupts

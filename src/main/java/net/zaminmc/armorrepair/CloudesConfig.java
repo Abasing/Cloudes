@@ -380,6 +380,29 @@ public class CloudesConfig extends Config {
     }
 
     /**
+     * The OneConfig base class fields (enabled/canToggle) are not part of
+     * Cloudes' settings - the master switch is the {@link #modEnabled}
+     * option. They are skipped explicitly because the strategy OneConfig
+     * registers for this turned out to be version-dependent in practice.
+     */
+    @Override
+    protected com.google.gson.GsonBuilder addGsonOptions(com.google.gson.GsonBuilder builder) {
+        com.google.gson.ExclusionStrategy skipBaseFields =
+                new com.google.gson.ExclusionStrategy() {
+                    public boolean shouldSkipField(com.google.gson.FieldAttributes f) {
+                        return f.getDeclaredClass() == Config.class;
+                    }
+
+                    public boolean shouldSkipClass(Class<?> clazz) {
+                        return false;
+                    }
+                };
+        return super.addGsonOptions(builder)
+                .addSerializationExclusionStrategy(skipBaseFields)
+                .addDeserializationExclusionStrategy(skipBaseFields);
+    }
+
+    /**
      * The config is deliberately NOT added to OneConfig's global mod list
      * here: Cloudes must not appear as a card inside OneConfig's mod browser,
      * and OneConfig's global profile switching (which re-initializes every
@@ -441,6 +464,11 @@ public class CloudesConfig extends Config {
             return;
         }
         JsonObject settings = gson.toJsonTree(this).getAsJsonObject();
+        // the OneConfig base fields are not Cloudes settings - they are
+        // stripped here because gson 2.2.4 (the version the game ships)
+        // ignores custom exclusion strategies
+        settings.remove("enabled");
+        settings.remove("canToggle");
         for (Map.Entry<String, JsonElement> e : unknownSettings.entrySet()) {
             if (!settings.has(e.getKey())) {
                 settings.add(e.getKey(), e.getValue());
@@ -470,8 +498,12 @@ public class CloudesConfig extends Config {
             ProfileIo.ProfileFormatException lastError = null;
             try {
                 JsonObject doc = ProfileIo.readDocument(f);
-                applySettings(ProfileIo.settingsOf(doc), null);
-                captureUnknown(ProfileIo.settingsOf(doc));
+                JsonObject settings = ProfileIo.settingsOf(doc);
+                // see save(): these two are not Cloudes settings
+                settings.remove("enabled");
+                settings.remove("canToggle");
+                applySettings(settings, null);
+                captureUnknown(settings);
                 postLoad();
                 return;
             } catch (ProfileIo.ProfileFormatException e) {

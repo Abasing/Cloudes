@@ -123,6 +123,26 @@ public final class OcRoundTripProbe {
             String fail = CloudesConfig.importFrom(new File(dir, "nope.json"), null);
             check("a missing import source fails cleanly", fail != null);
 
+            // ---- section partition: every setting in exactly one section ----
+            java.util.Set<String> union = new java.util.HashSet<String>();
+            int duplicates = 0;
+            for (String sec : CloudesConfig.importSections()) {
+                for (String f : CloudesConfig.sectionFields(sec)) {
+                    if (!union.add(f)) duplicates++;
+                }
+            }
+            JsonObject saved = ProfileIo.settingsOf(
+                    ProfileIo.readDocument(pm.fileFor("Default")));
+            java.util.List<String> outsideNames = new java.util.ArrayList<String>();
+            for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : saved.entrySet()) {
+                if (!union.contains(e.getKey())) outsideNames.add(e.getKey());
+            }
+            int outside = outsideNames.size();
+            if (outside > 0) System.out.println("  outside-section keys: " + outsideNames);
+            check("every persisted setting belongs to exactly one import section",
+                    duplicates == 0 && outside == 0
+                            && union.size() == saved.entrySet().size());
+
             // ---- 6: corruption recovery ------------------------------------
             Files.copy(pm.fileFor("Default").toPath(),
                     new File(dir, "backup-before-damage.json").toPath());
