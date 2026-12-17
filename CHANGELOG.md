@@ -55,8 +55,9 @@ module.
   sanitization, damaged-file recovery, the chord latch state machine,
   the key capture, the host:port placeholder parsing, and the full
   AutoTools decision table); the protocol test grew to 102 assertions
-  (HOTBAR validation and the three-module crash isolation); `cargo test`
-  grew to 8 tests.
+  (HOTBAR validation and the three-module crash isolation); the helper
+  cargo suite grew to 18 tests (10 shared-math unit tests + 8 supervisor
+  integration tests).
 
 ## [5.0.0]
 
