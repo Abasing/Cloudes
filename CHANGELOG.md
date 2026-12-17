@@ -3,6 +3,65 @@
 All notable changes to Cloudes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) with a version per release.
 
+## [5.2.0]
+
+The configuration release: the whole config stack is replaced by OneConfig
+(embedded) and the profile system. Same features, a real settings screen,
+and the mod's own log keeps Minecraft's log clean.
+
+### Added
+
+- **the settings screen** - press **F9** in game: every module and every
+  setting in one place, with descriptions, tooltips and keybind editors.
+  Powered by the embedded OneConfig framework (it downloads itself into the
+  game folder on the first launch - no separate install, and Right Shift /
+  OneConfig's own global menu are never needed for Cloudes). The keybind is
+  rebindable in the screen and saved in the profile.
+- **profiles** - the mod always runs on an active profile; a profile holds
+  EVERY setting of the mod (module switches, all options, macros, the
+  learned repair press, the keybind). Created, switched, cloned, renamed,
+  deleted, exported and imported with `/cloude profile ...` (tab completion
+  suggests profile names and import sources). Imports work on five
+  sections (`macros`, `options`, `aim-assist`, `macro-settings`,
+  `general-settings`), so one profile can borrow just the aim settings or
+  just the macros from another. Storage: `config/armorrepair/profiles/`,
+  atomic writes, validated before anything is applied, damaged files
+  quarantined as `.corrupted-<timestamp>` - a broken profile is never
+  half-applied and the active reference never dangles.
+- **`/cloude`** (alias `/cloudes`) - the one command root for everything:
+  master switch, status, repair, mode, safety, profiling, aim, bow,
+  autotools, qol, macro, logs, helper restart, diagnostics and the whole
+  profile tree. The old `/armorrepair`, `/aimhelper`, `/bowhelper`,
+  `/autotools` and `/macro` commands are folded into it.
+- **the mod's own log stays the mod's own log** - routine diagnostics,
+  flow narratives and profile operations go to `logs/cloudes-latest.log`
+  only; Minecraft's main log stays clean (a warning appears only for real
+  problems). `/cloude log` prints the path.
+
+### Changed
+
+- **existing settings are migrated** - the first start after updating
+  reads `armorrepair.cfg`, `armorrepair-profile.cfg` and
+  `macros.json` once and turns them into the `Default` profile; the old
+  files are left in place untouched as a backup and are no longer read or
+  written.
+- **the aim assist GUI (H)** is replaced by the settings screen - H opens
+  it now (F9 does too); every aim setting lives in the profile.
+- **the macro definitions** live in the active profile instead of
+  `macros.json`; the `macros` import section moves them between profiles.
+- **Cloudes' settings are isolated from OneConfig's global state** - the
+  mod does not appear in OneConfig's own mod browser, and switching a
+  Cloudes profile can never touch another mod's configuration.
+- the jar bundles OneConfig's small loader (it fetches the framework at
+  launch, checksum-verified, skipped when OneConfig is already installed);
+  attribution and license in `LICENSE-OneConfig.txt`.
+
+### Removed
+
+- the separate top-level commands (`/armorrepair`, `/repairarmor`,
+  `/aimhelper`, `/bowhelper`, `/autotools`, `/macro`) - everything moved
+  under `/cloude`.
+
 ## [5.1.0]
 
 The macros and tools release: the 5zig text-macro system and the AutoTools

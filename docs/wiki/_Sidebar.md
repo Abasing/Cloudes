@@ -1,18 +1,9 @@
 **Navigation**
 
 - [[Home]]
-- [[Installation]]
-- [[Updating]]
-- [[Configuration]]
+- [[Getting-Started]]
 - [[Commands]]
+- [[Profiles]]
+- [[Modules-and-Settings]]
+- [[Macros]]
 - [[Troubleshooting]]
-
-**Modules**
-
-- [[Modules]]
-- [[Armor-Repair]]
-- [[Aim-Helper]]
-- [[Bow-Helper]]
-- [[AutoTools]]
-- [[Text-Macros]]
-- [[Input-QoL]]

@@ -9,7 +9,7 @@ buildscript {
 }
 apply plugin: 'net.minecraftforge.gradle.forge'
 
-version = '4.7.0-63'
+version = '5.2.0-63'
 group = 'net.zaminmc'
 archivesBaseName = 'Cloudes'
 

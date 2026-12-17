@@ -9,18 +9,21 @@ together; the postmortems and hard facts behind the design live in
 
 ```
 net.zaminmc.armorrepair
- ├─ ArmorRepair            @Mod entry: config, keybind, helper startup, shutdown hook
+ ├─ ArmorRepair            @Mod entry: OneConfig init, keybinds, helper startup,
+ │                         shutdown hook (modules register behind the OneConfig gate)
+ ├─ CloudesConfig          OneConfig Config: every setting (static annotated fields),
+ │                         profile save/load override, F9 keybind, the /cloude UI
+ ├─ profile/               ProfileManager + ProfileIo + LegacyMigrator (PURE):
+ │                         config/armorrepair/profiles, exports, migration
+ ├─ CloudesCommand         /cloude (/cloudes) - the one command root
  ├─ ArmorRepairHandler     the Forge adapter: tick pump, snapshot builder, output adapter,
  │                         GuiOpenEvent guarded-screen swap
  ├─ RepairKeybind          the "repair armor" keybind (default Y) + spam drain +
  │                         double-press safety (requireDoublePress)
- ├─ ArmorRepairCommand     /armorrepair (status|repair|debug|safety|on|off|test|reload|restart)
- ├─ ArmorRepairConfig      config/armorrepair.cfg
  ├─ RepairBrain            PURE state machine (no Minecraft imports, unit-testable)
  ├─ bow/                   the BowHelper (v4.6.0): BowHelper = PURE draw-record/replay
  │                         engine (no Minecraft imports), BowHandler = the Forge adapter
- │                         + the production BowPort (MBTN through the exe),
- │                         BowHelperCommand = /bowhelper (status|on|off|mode|reset)
+ │                         + the production BowPort (MBTN through the exe)
  └─ helper/
      ├─ NativeFlow         the exe-driven flow - PURE ENGINE, no Minecraft imports
      ├─ GamePort           the seam: every state read the flow needs
@@ -93,7 +96,7 @@ packet and exe) and `RECOVERY` (the sweep re-equipping a stranded piece).
 ### v4 manual triggering
 
 There is no scan loop. `requestManualRepair(snapshot, out, test)` is the
-single entry point (keybind and `/armorrepair repair` both arrive here):
+single entry point (keybind and `/cloude repair` both arrive here):
 
 1. refuse with a reason code when busy / cooling down / disabled / a
    container is open / the player is gone - every code maps to a clean
@@ -177,7 +180,7 @@ Every exit path funnels through `cleanupQuietly()`: guard down, cursor
 restored (`MREST`), and any screen the flow has open closed through the
 exe (the mod-side close only runs when the helper is dead).
 
-### /armorrepair diagnose - the cursor-only diagnostic (v4.3.0)
+### /cloude diagnose - the cursor-only diagnostic (v4.3.0)
 
 `DiagnoseFlow` runs on the SAME single native executor (it can never
 interleave with a repair flow) and executes the repair flow's exact
@@ -196,7 +199,7 @@ guiLeft/guiTop, slot center) and which layer disagreed on failure (the
 helper moved the cursor elsewhere / the target maps to no slot / LWJGL
 sees the right point but theSlot names another slot). The repair flow
 itself logs the same records per hover attempt - INFO during
-`/armorrepair test` and for every verify failure, debug otherwise.
+`/cloude test` and for every verify failure, debug otherwise.
 
 ### The verified hover (the core safety property)
 

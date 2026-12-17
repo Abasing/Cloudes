@@ -1,10 +1,10 @@
-# Text-Macros
+# Macros
 
 Multiple text macros, each bound to a chord of **1-5 keys** held together. The system follows the design of The 5zig Mod's text macros, rebuilt for Cloudes (the 5zig project is GPL-3 and this mod is MIT, so the behavior was reimplemented, not copied).
 
 ## Making one
 
-1. `/macro` opens the list GUI.
+1. `/cloude macro` opens the list GUI (the "Macro editor" button in the settings screen does the same).
 2. **Add** creates an entry and opens the editor.
 3. Type the message, click **Press keys...** and press the chord (up to five keys, held however you like - they are collected, sorted and de-duplicated).
 4. **Auto send** decides what happens when the chord fires:
@@ -12,7 +12,7 @@ Multiple text macros, each bound to a chord of **1-5 keys** held together. The s
    - **OFF** - the message is placed un-sent into the chat field, ready to edit and send yourself.
 5. **Done** saves. An entry with no keys or no message is dropped on Done and Cancel automatically.
 
-In game (no screen open) the chord fires once while ALL its keys are held; releasing any key re-arms it, so a held chord never floods the chat.
+In game (no screen open) the chord fires once while ALL its keys are held; releasing any key re-arms it, so a held chord never floods the chat. The **Text macros** switch in the settings turns the whole engine off and on; the master switch (`/cloude off`) stops it too.
 
 ## Placeholders
 
@@ -34,9 +34,5 @@ These are replaced at fire time:
 
 - Macros fire only in game with no screen open - a chord pressed into a chat field or inventory does nothing.
 - While a repair flow runs, macros stay quiet: a macro's send could abort a running flow's verification, so the module stands down.
-- Everything is saved to `config/armorrepair/macros.json` on every change (atomically). A damaged file is quarantined as `macros.json.broken` and the mod starts with an empty list instead of crashing.
-- The repair macro key (default TAB, the repair flow's own key) is not part of this system - see [[Armor-Repair]].
-
-## Commands
-
-`/macro` (GUI), `/macro list` (chat list).
+- Macro definitions are part of the active [[profile|Profiles]] and are saved there on every change (atomically). The `macros` import section moves your macros between profiles - see [[Profiles]].
+- The repair macro key (default TAB, the repair flow's own key) is not part of this system - see [[Modules-and-Settings]].

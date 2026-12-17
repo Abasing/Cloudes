@@ -117,7 +117,7 @@ import org.apache.logging.log4j.Logger;
 public class ArmorRepair {
     public static final String MODID = "armorrepair";
     public static final String NAME = "Cloudes";
-    public static final String VERSION = "4.7.0";
+    public static final String VERSION = "5.2.0";
 
     public static final Logger LOGGER = LogManager.getLogger(NAME);
 

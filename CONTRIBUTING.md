@@ -59,11 +59,12 @@ bash headless/run.sh                  # headless end-to-end suite
 CI runs all of these plus a mingw compile check on every pull request
 targeting `develop` (and on pushes to `master`). If you changed flow
 behavior, describe how you verified it against a real server
-(`/armorrepair test` prints a full narrated verdict).
+(`/cloude test` prints a full narrated verdict).
 
 ## Reporting bugs
 
-Include the log (`logs/latest.log`, ideally with `/armorrepair debug on`
-during the repro) and the exact chat lines you saw. For exe-mode issues
-also note: window mode (windowed/fullscreen), GUI scale, and whether the
-helper was running (`/armorrepair status`).
+Include the mod's log (`logs/cloudes-latest.log`, ideally with verbose
+logging on via `/cloude debug on` during the repro) and the exact chat
+lines you saw. For exe-mode issues also note: window mode
+(windowed/fullscreen), GUI scale, and whether the helper was running
+(`/cloude status`).
