@@ -83,6 +83,11 @@ jobs:
           set -euo pipefail
           bash headless/run.sh
 
+      - name: Boot smoke test (the built-in OneConfig bootstrap outside a game)
+        run: |
+          set -euo pipefail
+          bash headless/run-boot-smoke.sh
+
       - name: Upload the jar artifacts
         uses: actions/upload-artifact@v4
         with:

@@ -239,7 +239,12 @@ Run the relevant tier for the change; all are headless.
    the REAL OneConfig jars on the classpath (no Minecraft) and round-trips
    the whole lifecycle: first-launch creation, setter persistence, disk
    edits on load, create/switch/clone independence, export + section
-   imports, corruption recovery (23 checks).
+   imports, corruption recovery (23 checks). Then
+   `bash headless/run-boot-smoke.sh` - runs the REAL boot tweaker outside
+   any launch environment and verifies the never-crash contract (nothing
+   escapes the constructor, every ITweaker call is a safe no-op) and that
+   the embedded OneConfig jar unpacks and checksum-verifies from the real
+   jar resources. CI runs the same tiers.
 4. CI runs tiers 2-4 on every pull request and every `develop` push (and
    cuts a prerelease on develop pushes) - `.github/workflows/build.yml` and
    `release.yml`.
@@ -247,8 +252,9 @@ Run the relevant tier for the change; all are headless.
 What the headless rig CANNOT test (be honest in reports): the OneConfig UI
 itself (NanoVG rendering), the F9 keybind path, command registration
 (ClientCommandHandler) and tab completion in chat, the ocboot tweaker's
-live bootstrap inside a real game (its SeedJar file layer IS covered by
-tier 3), and the exe on real Windows. `CloudesConfig`'s own save/load
+real FML launch integration (the seeding is covered by tier 3, the
+never-crash contract by the boot smoke tier - only the live game launch
+stays untested), and the exe on real Windows. `CloudesConfig`'s own save/load
 round-trip IS covered by the `run-oc-probe.sh` tier (OneConfig's option
 reflection runs headlessly); only the rendering and the key/commands stay
 in-game-only.
