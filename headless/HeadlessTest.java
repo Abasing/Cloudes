@@ -169,6 +169,7 @@ public final class HeadlessTest {
         scenarioAimMouseMath();
         scenarioTextMacros();
         scenarioAutoTools();
+        scenarioSeedJar();
 
         System.out.println();
         for (String f : failureLines) {
@@ -182,6 +183,70 @@ public final class HeadlessTest {
     }
 
     // ------------------------------------------------------------ scenarios
+
+    /**
+     * 5.3.0: the OneConfig seed logic (net.zaminmc.ocboot.SeedJar) - the
+     * pure file layer the boot tweaker relies on: checksums, the
+     * accept/reject decision for an existing unpacked copy, and the atomic
+     * write that can never leave a half-written seed behind.
+     */
+    private static void scenarioSeedJar() {
+        System.out.println("\n-- SeedJar (the built-in OneConfig seed layer)");
+        File dir = new File("build/headless-seed-test");
+        recursiveDelete(dir);
+        byte[] data = "cloudes oneconfig seed payload".getBytes(StandardCharsets.UTF_8);
+        String sha = net.zaminmc.ocboot.SeedJar.sha256(data);
+        check("seed: sha256 of bytes matches the known test vector",
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".equals(
+                        net.zaminmc.ocboot.SeedJar.sha256("abc".getBytes(StandardCharsets.UTF_8))));
+
+        File seed = new File(dir, "oneconfig-1.8.9-forge-full.jar");
+        check("seed: missing file is not valid", !net.zaminmc.ocboot.SeedJar.seedValid(seed, sha));
+        check("seed: missing file is not valid without an expectation",
+                !net.zaminmc.ocboot.SeedJar.seedValid(seed, null));
+        check("seed: writeSeed creates the target",
+                net.zaminmc.ocboot.SeedJar.writeSeed(seed, data, sha));
+        check("seed: written file is valid with the matching checksum",
+                net.zaminmc.ocboot.SeedJar.seedValid(seed, sha));
+        check("seed: written file is valid without an expectation",
+                net.zaminmc.ocboot.SeedJar.seedValid(seed, null));
+        check("seed: file sha256 matches the bytes",
+                sha.equals(net.zaminmc.ocboot.SeedJar.sha256(seed)));
+
+        String wrong = "0000000000000000000000000000000000000000000000000000000000000000";
+        check("seed: writeSeed rejects a checksum mismatch",
+                !net.zaminmc.ocboot.SeedJar.writeSeed(seed, "tampered".getBytes(StandardCharsets.UTF_8), wrong));
+        check("seed: a rejected write leaves the old target untouched",
+                net.zaminmc.ocboot.SeedJar.seedValid(seed, sha));
+        check("seed: no tmp file left behind",
+                !new File(dir, seed.getName() + ".tmp").exists());
+
+        byte[] v2 = "version two payload".getBytes(StandardCharsets.UTF_8);
+        String sha2 = net.zaminmc.ocboot.SeedJar.sha256(v2);
+        check("seed: a matching write replaces the seed (new OneConfig version)",
+                net.zaminmc.ocboot.SeedJar.writeSeed(seed, v2, sha2));
+        check("seed: the replacement is the new content",
+                sha2.equals(net.zaminmc.ocboot.SeedJar.sha256(seed)));
+
+        File nested = new File(dir, "a/b/c/seed.jar");
+        check("seed: writeSeed creates missing parent dirs",
+                net.zaminmc.ocboot.SeedJar.writeSeed(nested, v2, sha2));
+        check("seed: the nested seed is valid",
+                net.zaminmc.ocboot.SeedJar.seedValid(nested, sha2));
+        recursiveDelete(dir);
+    }
+
+    private static void recursiveDelete(File f) {
+        if (f.isDirectory()) {
+            File[] children = f.listFiles();
+            if (children != null) {
+                for (File c : children) {
+                    recursiveDelete(c);
+                }
+            }
+        }
+        f.delete();
+    }
 
     /**
      * v4.4.6: the flow input lock's pure state machine (the headless JVM

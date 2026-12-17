@@ -9,7 +9,7 @@ buildscript {
 }
 apply plugin: 'net.minecraftforge.gradle.forge'
 
-version = '5.2.0-66'
+version = '5.3.0'
 group = 'net.zaminmc'
 archivesBaseName = 'Cloudes'
 
@@ -28,45 +28,85 @@ repositories {
 }
 
 // OneConfig powers the whole configuration stack (settings UI, option
-// engine, serialization). It is compiled against but NOT packaged; the
-// tiny wrapper below is packaged instead and loads OneConfig at launch
-// (downloads it once into OneConfig/ next to the game dir, verified by
-// checksum, skipped when OneConfig is already installed as a mod).
+// engine, serialization). The full runtime jar is fetched live from
+// repo.polyfrost.org at BUILD time and embedded inside the Cloudes jar
+// (assets/armorrepair/oneconfig/); at launch the jar's own boot tweaker
+// (net.zaminmc.ocboot.OneConfigBootTweaker) unpacks it once, verifies it
+// against the build's sha256 stamp and hands the bootstrap to Polyfrost's
+// real tweaker - so players never download anything and no Polyfrost
+// download code ever runs.
+ext.oneconfigVersion = '0.2.2-alpha230'
+ext.oneconfigUrl =
+        "https://repo.polyfrost.org/releases/cc/polyfrost/oneconfig-1.8.9-forge/${oneconfigVersion}/oneconfig-1.8.9-forge-${oneconfigVersion}-full.jar"
+
 configurations {
-    embed
+    oneconfigEmbed {
+        // exactly the OneConfig runtime jar itself - its transitive deps
+        // are already bundled inside the -full artifact
+        transitive = false
+    }
 }
 
 dependencies {
-    compileOnly 'cc.polyfrost:oneconfig-1.8.9-forge:0.2.2-alpha230'
+    compileOnly "cc.polyfrost:oneconfig-1.8.9-forge:${oneconfigVersion}"
     // the full-dev build of the SAME version - its internal classes (the
     // preferences and keybind registries) are needed at compile time; at
-    // runtime the wrapper-loaded OneConfig jar provides them
-    compileOnly 'cc.polyfrost:oneconfig-1.8.9-forge:0.2.2-alpha230:full-dev'
-    embed 'cc.polyfrost:oneconfig-wrapper-launchwrapper:1.0.0-beta17'
+    // runtime the embedded full jar provides them
+    compileOnly "cc.polyfrost:oneconfig-1.8.9-forge:${oneconfigVersion}:full-dev"
+    oneconfigEmbed "cc.polyfrost:oneconfig-1.8.9-forge:${oneconfigVersion}:full"
 }
 
 jar {
-    from(configurations.embed.collect { it.isDirectory() ? it : zipTree(it) }) {
-        exclude 'META-INF/MANIFEST.MF', 'META-INF/maven/'
-    }
     manifest {
         attributes(
                 'ModSide': 'CLIENT',
                 'TweakOrder': 0,
                 'ForceLoadAsMod': true,
-                'TweakClass': 'cc.polyfrost.oneconfig.loader.stage0.LaunchWrapperTweaker',
+                'TweakClass': 'net.zaminmc.ocboot.OneConfigBootTweaker',
         )
     }
+}
+
+// the sources jar mirrors the sources, not the 17 MB embedded OneConfig jar
+sourceJar {
+    exclude 'assets/armorrepair/oneconfig/oneconfig-1.8.9-forge-full.jar'
 }
 
 processResources {
     inputs.property 'version', project.version
     inputs.property 'mcversion', '1.8.9'
+    inputs.property 'oneconfigVersion', project.ext.oneconfigVersion
     from(sourceSets.main.resources.srcDirs) {
         include 'mcmod.info'
         expand 'version': project.version, 'mcversion': '1.8.9'
     }
     from(sourceSets.main.resources.srcDirs) {
         exclude 'mcmod.info'
+    }
+    // the built-in OneConfig runtime + its license, kept as a nested jar so
+    // FML's mod scan of the Cloudes jar only ever sees Cloudes' own classes
+    from(configurations.oneconfigEmbed) {
+        rename { 'oneconfig-1.8.9-forge-full.jar' }
+        into 'assets/armorrepair/oneconfig'
+    }
+    from('LICENSE-OneConfig.txt') {
+        into 'assets/armorrepair/oneconfig'
+    }
+    doLast {
+        // stamp the embedded artifact: the boot tweaker verifies the
+        // unpacked copy against this checksum instead of trusting the disk
+        def oc = configurations.oneconfigEmbed.singleFile
+        def md = java.security.MessageDigest.getInstance('SHA-256')
+        oc.withInputStream { s ->
+            def buf = new byte[16384]
+            int n
+            while ((n = s.read(buf)) != -1) {
+                md.update(buf, 0, n)
+            }
+        }
+        def sha = md.digest().collect { String.format('%02x', it & 0xFF) }.join()
+        def propsFile = new File(destinationDir, 'assets/armorrepair/oneconfig/oneconfig-embed.properties')
+        propsFile.parentFile.mkdirs()
+        propsFile.text = "sha256=${sha}\nversion=${project.ext.oneconfigVersion}\nurl=${project.ext.oneconfigUrl}\n"
     }
 }

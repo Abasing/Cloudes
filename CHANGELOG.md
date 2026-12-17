@@ -3,6 +3,24 @@
 All notable changes to Cloudes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/) with a version per release.
 
+## [5.3.0]
+
+### Changed
+
+- **OneConfig is built into the jar** - the settings framework no longer
+  downloads itself on the first launch. Every release jar carries the full
+  OneConfig runtime (fetched from Polyfrost's maven at build time,
+  unpacked at launch and verified against the build's checksum), so
+  dropping the jar into `mods/` is all the setup there is - even on an
+  offline machine. The unpacked copy lives in
+  `config/armorrepair/oneconfig/`; older builds' `OneConfig/` folder is
+  simply no longer used.
+- When the settings framework still cannot load (a full disk, a locked
+  folder, a damaged jar), the mod stays inactive for the session instead
+  of ever crashing, explains itself once in chat and in its own log, and
+  repairs itself permanently with one online launch.
+- The release title is now the mod's real name (was "ArmorRepair").
+
 ## [5.2.0]
 
 The configuration release: the whole config stack is replaced by OneConfig

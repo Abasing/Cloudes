@@ -2,7 +2,7 @@
 
 Instructions for anyone (human or agent) developing the Cloudes mod.
 
-**Last updated:** 2026-12-17 (UTC) - gson 2.2.4 exclusion quirk recorded
+**Last updated:** 2026-12-17 (UTC) - OneConfig is built into the jar (ocboot tweaker, no download)
 **Last reviewed:** 2026-12-17 (UTC)
 
 Maintenance rule: read this file at the start of every session and check it
@@ -46,18 +46,34 @@ UTC. Keep the file factual and short - a reference, not a diary.
 
 ## Configuration stack (OneConfig + profiles)
 
-- The config stack is **OneConfig 0.2.2-alpha230**, embedded the official
-  way: `compileOnly cc.polyfrost:oneconfig-1.8.9-forge:0.2.2-alpha230`
+- The config stack is **OneConfig 0.2.2-alpha230**, BUILT INTO the jar:
+  `compileOnly cc.polyfrost:oneconfig-1.8.9-forge:0.2.2-alpha230`
   (+ the same version's `full-dev` classifier for its internal classes at
-  compile time) from `repo.polyfrost.org/releases`, and the tiny
-  `oneconfig-wrapper-launchwrapper` bundled into the jar. The jar manifest
-  carries `TweakClass: cc.polyfrost.oneconfig.loader.stage0.LaunchWrapperTweaker`,
-  `ForceLoadAsMod: true`, `TweakOrder: 0`, `ModSide: CLIENT` - the wrapper
-  downloads OneConfig into `<game>/OneConfig/` at first launch
-  (checksum-verified, skipped when OneConfig is already installed).
-  WITHOUT OneConfig (offline first launch) the mod stays inert with a clear
-  warning - it must never crash the game; `OneConfigGate.available()` is
-  the cheap guard that never touches OneConfig classes.
+  compile time) from `repo.polyfrost.org/releases`, and the SAME version's
+  `full` runtime artifact embedded as a nested resource
+  (`assets/armorrepair/oneconfig/oneconfig-1.8.9-forge-full.jar`, via the
+  non-transitive `oneconfigEmbed` configuration, fetched live from the
+  repo at build time; sha256/url/version stamped into
+  `oneconfig-embed.properties` by `processResources`). The jar manifest
+  carries `TweakClass: net.zaminmc.ocboot.OneConfigBootTweaker`,
+  `ForceLoadAsMod: true`, `TweakOrder: 0`, `ModSide: CLIENT`. At launch
+  that tweaker (its own `net.zaminmc.ocboot` package - the tweaker
+  exclusion parent-delegates it; it must never reference mod classes)
+  unpacks the embedded jar ONCE into `config/armorrepair/oneconfig/`
+  (checksum-verified against the stamp, reused when valid, atomic
+  tmp+rename write; dev builds without the embedded copy download it once
+  from the stamped url - one online launch fixes them permanently), adds
+  it to both class loaders, re-registers the Cloudes jar for FML mod
+  discovery (a TweakClass jar lands on FML's `ignoredModFiles`; the same
+  reparse the real OneConfig bootstrapper does for wrapper jars) and
+  delegates to Polyfrost's `OneConfigTweaker` - Polyfrost's download and
+  error-exit code never runs, and the tweaker itself never throws or
+  exits. If OneConfig still cannot load, the mod stays inert with a clear
+  chat/log warning - it must never crash the game;
+  `OneConfigGate.available()` is the cheap guard that never touches
+  OneConfig classes; the boot outcome reaches the mod through the Launch
+  blackboard key `cloudes.oneconfig.boot` (state=ok|reused|external|
+  downloaded|failed, plus detail).
 - `CloudesConfig extends cc.polyfrost.oneconfig.config.Config` holds EVERY
   setting as a static annotated field (one declaration = UI + persistence +
   runtime value; OneConfig's gson serializes statics). It deliberately does
@@ -213,10 +229,11 @@ Run the relevant tier for the change; all are headless.
    crash isolation).
 3. **Full, before milestones:** `gradle build` (Java 8), then
    `bash headless/run.sh` - drives the REAL shipped flow engine through the
-   SimGame simulator (773 checks, including the profile storage: atomic
+   SimGame simulator (787 checks, including the profile storage: atomic
    writes, validation, quarantine, name rules, exports; and the legacy
    config migration: every category, quoted strings, lists, the learned
-   profile and the macros). The staleness guard fails when sources are
+   profile and the macros - plus the SeedJar layer behind the built-in
+   OneConfig). The staleness guard fails when sources are
    newer than `build/classes/main`, so build first. Then
    `bash headless/run-oc-probe.sh` - loads the REAL `CloudesConfig` with
    the REAL OneConfig jars on the classpath (no Minecraft) and round-trips
@@ -229,8 +246,9 @@ Run the relevant tier for the change; all are headless.
 
 What the headless rig CANNOT test (be honest in reports): the OneConfig UI
 itself (NanoVG rendering), the F9 keybind path, command registration
-(ClientCommandHandler) and tab completion in chat, the wrapper's runtime
-download, and the exe on real Windows. `CloudesConfig`'s own save/load
+(ClientCommandHandler) and tab completion in chat, the ocboot tweaker's
+live bootstrap inside a real game (its SeedJar file layer IS covered by
+tier 3), and the exe on real Windows. `CloudesConfig`'s own save/load
 round-trip IS covered by the `run-oc-probe.sh` tier (OneConfig's option
 reflection runs headlessly); only the rendering and the key/commands stay
 in-game-only.
@@ -265,7 +283,7 @@ with their real results.
   `docs/AUDIT_2026-12.md` before touching them.
 - OneConfig 0.2.2-alpha230 is the newest OneConfig that runs on Forge 1.8.9
   (the current OneConfig line dropped Forge-legacy); pin it exactly, both
-  compile-time and through the wrapper.
+  compile-time and as the embedded runtime jar.
 - The Win32 paths of the helper are compile- and mock-verified in this
   environment; a live Windows/Minecraft run is the honest final check for
   input-path and UI changes.

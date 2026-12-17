@@ -22,6 +22,6 @@ All settings live in **profiles** and are managed in the mod's own settings scre
 | Java | 8 (what Minecraft 1.8.9 runs on anyway) |
 | OS | any for the mod itself; Windows for the helper exe features |
 
-The first launch needs an internet connection once: the mod's settings screen is powered by [OneConfig](https://polyfrost.org/oneconfig), which downloads itself into the game folder on the first start and works offline from then on. No separate OneConfig install is needed.
+The mod's settings screen is powered by [OneConfig](https://polyfrost.org/oneconfig), which is built into the Cloudes jar itself - nothing is downloaded, no separate install is needed and you never interact with it.
 
 The repair flows, the aim assist, the bow helper and AutoTools perform their actions through the helper exe (Windows). On Linux/macOS the mod still runs: the flows fall back to the packet mode, the aim assist uses its direct rotation, and AutoTools stays idle.

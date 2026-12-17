@@ -13,7 +13,7 @@ Its defining rule: **the mod never fakes your input.** Every game-visible action
 
 ## Features
 
-- **Settings screen with profiles** - press **F9** in game: every module and every setting in one place, powered by the embedded [OneConfig](https://polyfrost.org/oneconfig) framework. The whole configuration lives in profiles (create, switch, clone, rename, export, import) managed with `/cloude profile`, and the old config files are migrated automatically. OneConfig downloads itself on the first launch - no separate install, no other menu to touch. [Wiki](https://github.com/Abasing/Cloudes/wiki/Profiles)
+- **Settings screen with profiles** - press **F9** in game: every module and every setting in one place, powered by the embedded [OneConfig](https://polyfrost.org/oneconfig) framework. The whole configuration lives in profiles (create, switch, clone, rename, export, import) managed with `/cloude profile`, and the old config files are migrated automatically. OneConfig is built into the jar - no download, no separate install, no other menu to touch. [Wiki](https://github.com/Abasing/Cloudes/wiki/Profiles)
 - **Armor repair** - three modes (manual / semi / full) that move your most damaged piece into a repair slot, repair it and wear it back, with verified swaps, empty-slot-only staging, a recovery sweep that re-equips anything a failed wear-back strands, and the empty bottles potion drinking leaves behind dropped when you are calm. [Wiki](https://github.com/Abasing/Cloudes/wiki/Modules-and-Settings)
 - **Aim assist** - closest-target correction inside your FOV, through the helper exe as a real mouse move (the game's own sensitivity math, exact), with a pause key and an ignore list. [Wiki](https://github.com/Abasing/Cloudes/wiki/Modules-and-Settings)
 - **Bow helper** - record one manual bow draw and replay its duration as real right-button presses while you hold the activation key. [Wiki](https://github.com/Abasing/Cloudes/wiki/Modules-and-Settings)
@@ -27,7 +27,7 @@ Everything is controlled by one command: **/cloude** (**/cloudes** works too) - 
 
 1. Install Forge 1.8.9 (11.15.1.2318).
 2. Drop `Cloudes-<version>.jar` into `mods/`.
-3. Start the game once with an internet connection - the settings framework downloads itself, and your previous settings (if any) are migrated into profiles automatically.
+3. Play - the settings framework is built into the jar (no download, no separate install) and your previous settings (if any) are migrated into profiles automatically.
 
 Details, first-launch checks and file locations: [Wiki - Getting Started](https://github.com/Abasing/Cloudes/wiki/Getting-Started). Windows gives every feature the helper exe; on other systems the mod runs with its packet-mode and direct-rotation fallbacks.
 

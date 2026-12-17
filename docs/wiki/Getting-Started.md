@@ -4,7 +4,7 @@
 
 1. **Install Forge 1.8.9.** Run the Forge installer for 11.15.1.2318 (the 1.8.9 recommended build) with the Minecraft 1.8.9 launcher profile selected.
 2. **Drop the jar into `mods/`.** Download the latest `Cloudes-<version>.jar` from the [releases page](https://github.com/Abasing/Cloudes/releases) and put it into your `.minecraft/mods/` folder.
-3. **Start the game once - with an internet connection.** The settings screen is powered by OneConfig, which downloads itself into the `OneConfig/` folder of your game directory on the first start (verified by checksum). After that first download it works offline forever. No separate OneConfig install is needed and you never interact with it - F9 opens Cloudes' own settings.
+3. **Play.** The settings screen is powered by OneConfig, which is built into the Cloudes jar itself - nothing is downloaded, no separate install is needed and you never interact with it. F9 opens Cloudes' own settings (the unpacked copy lives in `config/armorrepair/oneconfig/`, verified against the checksum the build stamped).
 
 ## First launch checks
 

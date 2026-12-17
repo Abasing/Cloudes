@@ -290,7 +290,7 @@ jobs:
             TITLE=$(git log --format=%B "$RANGE" | grep '^Release-Title:' \
                     | sed -n '1s/^Release-Title:[[:space:]]*//p' || true)
           fi
-          if [ -z "$TITLE" ]; then TITLE="ArmorRepair $V build $N"; fi
+          if [ -z "$TITLE" ]; then TITLE="Cloudes $V build $N"; fi
           echo "TITLE=$TITLE" >> "$GITHUB_ENV"
           echo "title: $TITLE"
 
@@ -316,10 +316,10 @@ jobs:
             echo
             echo "### Artifacts"
             echo
-            echo "- \`Cloudes-$V.jar\` - the mod jar for Forge 1.8.9 clients (drop into \`.minecraft/mods\`, Java 8+)."
+            echo "- \`Cloudes-$V.jar\` - the mod jar for Forge 1.8.9 clients (drop into \`.minecraft/mods\`, Java 8+). OneConfig, the settings framework, is built into the jar - no download, no separate install."
             echo "- \`Cloudes-$V-sources.jar\` - the sources jar."
             echo
-            echo "The CloudesHelper exe is bundled inside the jar and unpacked at runtime - no separate download. Press the repair keybind (default Y, twice - double-press safety) to repair the most damaged armor piece; \`/armorrepair status\` shows the state, \`/armorrepair test\` runs a narrated self-test."
+            echo "The CloudesHelper exe is bundled inside the jar and unpacked at runtime - no separate download. Press the repair keybind (default Y, twice - double-press safety) to repair the most damaged armor piece; \`/cloude status\` shows the state, \`/cloude\` (no arguments) opens the settings screen."
           } > notes.md
           echo "--- notes.md (first 40 lines):"
           head -40 notes.md

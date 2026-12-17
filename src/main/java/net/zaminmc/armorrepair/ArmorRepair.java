@@ -1,13 +1,19 @@
 package net.zaminmc.armorrepair;
 
 import java.io.File;
+import java.util.Map;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.Side;
+import net.minecraft.launchwrapper.Launch;
 import net.zaminmc.armorrepair.helper.HelperBridge;
 
 import org.apache.logging.log4j.LogManager;
@@ -117,7 +123,7 @@ import org.apache.logging.log4j.Logger;
 public class ArmorRepair {
     public static final String MODID = "armorrepair";
     public static final String NAME = "Cloudes";
-    public static final String VERSION = "5.2.0";
+    public static final String VERSION = "5.3.0";
 
     public static final Logger LOGGER = LogManager.getLogger(NAME);
 
@@ -146,10 +152,10 @@ public class ArmorRepair {
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         if (FMLCommonHandler.instance().getSide() == Side.CLIENT) {
-            // 5.2.0: the configuration stack is OneConfig (embedded - the
-            // wrapper loads it at launch). The whole mod now runs on the
-            // active profile; init it FIRST so every module reads loaded
-            // values.
+            // 5.3.0: OneConfig is BUILT INTO the jar (unpacked by the
+            // ocboot tweaker at launch). Report the bootstrap outcome in
+            // the dedicated log, then gate the whole mod on it.
+            reportBoot();
             boolean configReady = OneConfigGate.available();
             if (configReady) {
                 try {
@@ -171,12 +177,14 @@ public class ArmorRepair {
                     .registerCommand(new CloudesCommand());
 
             if (!configReady) {
-                LOGGER.warn("Cloudes needs OneConfig, which is not available in "
-                        + "this session. It downloads itself into OneConfig/ on the "
-                        + "first launch - start Minecraft once with an internet "
-                        + "connection and everything will load. /cloude explains this.");
+                LOGGER.warn("Cloudes runs without its settings framework: "
+                        + "OneConfig could not be loaded this session. It is built "
+                        + "into the jar; a restart repairs this permanently (online "
+                        + "once, if this machine has no usable copy yet). The reason "
+                        + "is in logs/cloudes-latest.log; /cloude explains it too.");
                 DebugLog.log("mod", "OneConfig unavailable - the modules stay "
                         + "inactive this session (no crash, defaults not applied)");
+                registerInertNotice();
             } else {
                 // v4.0.0: the repair keybind (default Y) - one piece per trigger,
                 // double-press safety by default (v4.1.0)
@@ -248,6 +256,69 @@ public class ArmorRepair {
                 DebugLog.log("mod", "Cloudes " + VERSION + " loaded - "
                         + loadedSummary());
             }
+        }
+    }
+
+    /**
+     * 5.3.0: carry the ocboot tweaker's bootstrap outcome (Launch
+     * blackboard "cloudes.oneconfig.boot") into the dedicated log - the
+     * tweaker itself can only log to the relaunch stage, this is where the
+     * reason for an unavailable OneConfig becomes durable.
+     */
+    private static void reportBoot() {
+        try {
+            Object raw = Launch.blackboard.get("cloudes.oneconfig.boot");
+            if (!(raw instanceof Map)) {
+                DebugLog.log("mod", "OneConfig bootstrap: no boot status recorded");
+                return;
+            }
+            Map<?, ?> boot = (Map<?, ?>) raw;
+            Object state = boot.get("state");
+            Object detail = boot.get("detail");
+            DebugLog.log("mod", "OneConfig bootstrap: state=" + state
+                    + (detail != null ? " - " + detail : ""));
+        } catch (Throwable t) {
+            DebugLog.log("mod", "OneConfig bootstrap status unreadable: " + t);
+        }
+    }
+
+    /**
+     * One chat line, once, when the session has to run without OneConfig -
+     * the player must never discover a silent, dead mod. The listener
+     * removes itself after the message (and never throws).
+     */
+    private static void registerInertNotice() {
+        try {
+            FMLCommonHandler.instance().bus().register(new InertNoticeListener());
+        } catch (Throwable t) {
+            DebugLog.log("mod", "could not register the inert notice: " + t);
+        }
+    }
+
+    /**
+     * The one-shot inert chat notice. EventBus only picks up PUBLIC
+     * @SubscribeEvent methods, so this is a real class, not an anonymous one.
+     */
+    private static class InertNoticeListener {
+        private boolean done;
+
+        @net.minecraftforge.fml.common.eventhandler.SubscribeEvent
+        public void onTick(TickEvent.ClientTickEvent event) {
+            if (done || event.phase != TickEvent.Phase.END) {
+                return;
+            }
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc == null || mc.thePlayer == null) {
+                return;
+            }
+            done = true;
+            FMLCommonHandler.instance().bus().unregister(this);
+            mc.thePlayer.addChatMessage(new ChatComponentText(
+                    EnumChatFormatting.RED + "[Cloudes] " + EnumChatFormatting.RESET
+                            + "The settings framework (built into the mod) could not "
+                            + "load - the mod stays inactive this session. Restart the "
+                            + "game once with internet and it repairs itself. "
+                            + "Reason: logs/cloudes-latest.log"));
         }
     }
 
