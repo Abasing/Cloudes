@@ -8,6 +8,7 @@ import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.event.GuiOpenEvent;
 import net.zaminmc.armorrepair.ArmorRepair;
+import net.zaminmc.armorrepair.DebugLog;
 
 /**
  * The Minecraft-facing half of the v4.4.0 flow input lock (the pure state
@@ -49,11 +50,11 @@ public final class FlowLockHost {
         if (active != lastLoggedActive) {
             lastLoggedActive = active;
             if (active) {
-                ArmorRepair.LOGGER.info("[lock] flow click phase - player keyboard"
+                DebugLog.log("lock", "flow click phase - player keyboard"
                         + " and mouse locked (Esc still bails; the watch phase plays"
                         + " free)");
             } else {
-                ArmorRepair.LOGGER.info("[lock] released"
+                DebugLog.log("lock", "released"
                         + (FlowInputLock.isValveReleased()
                             ? " (the safety valve had already let you play)"
                             : " - the click phase ended"));
@@ -65,7 +66,7 @@ public final class FlowLockHost {
             // logged once, on the tick the valve trips
             if (!valveLogged) {
                 valveLogged = true;
-                ArmorRepair.LOGGER.warn("[lock] the click phase ran longer than "
+                DebugLog.log("warn", "lock", "the click phase ran longer than "
                         + (FlowInputLock.VALVE_MS / 1000) + "s - the input lock released"
                         + " itself so you are never frozen; the flow keeps running and"
                         + " verifies its own clicks");
@@ -87,7 +88,7 @@ public final class FlowLockHost {
             EntityPlayerSP player = mc.thePlayer;
             if (player.inventory.getItemStack() == null) {
                 mc.displayGuiScreen(new GuardedScreens.LockedInventory(player));
-                ArmorRepair.LOGGER.info("[lock] your open inventory screen is locked"
+                DebugLog.log("lock", "your open inventory screen is locked"
                         + " for the swap (Esc bails out)");
             }
         }

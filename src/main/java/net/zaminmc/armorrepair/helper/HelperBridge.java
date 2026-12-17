@@ -15,6 +15,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import net.zaminmc.armorrepair.ArmorRepair;
+import net.zaminmc.armorrepair.DebugLog;
 
 /**
  * Owns the CloudesHelper exe: unpacks it from the mod jar into the mod's
@@ -153,7 +154,7 @@ public final class HelperBridge {
                 }
                 dpiStatus = dpi.length() > 0 ? dpi.toString() : "legacy";
                 alive = true;
-                ArmorRepair.LOGGER.info("[helper] started " + exe.getFileName()
+                DebugLog.log("helper", "started " + exe.getFileName()
                         + " (version " + version + ", " + getPidOf(process)
                         + ", jvm pid " + getJvmPid() + ", dpi " + dpiStatus + ")");
                 // v4.6.4: a restart goes through stop(), whose brief
@@ -609,7 +610,9 @@ public final class HelperBridge {
                 String r = rawCommand("PING", 1500);
                 if (r == null || !"PONG".equals(r)) {
                     alive = false;
-                    ArmorRepair.LOGGER.warn("[helper] missed PING - helper considered dead; "
+                    ArmorRepair.LOGGER.warn("[helper] missed PING - helper considered "
+                            + "dead; it will be restarted on the next repair flow");
+                    DebugLog.log("helper", "missed PING - helper considered dead; "
                             + "it will be restarted on the next repair flow");
                 }
             }
