@@ -135,6 +135,7 @@ public final class HelperBridge {
                 String hello = rawCommand("HELLO", 4000);
                 if (hello == null || !hello.startsWith("OK")) {
                     String detail = hello == null ? "no answer to HELLO" : hello;
+                    detail += " (" + describeProcessDeath() + ")";
                     shutdownProcess();
                     return "helper handshake failed: " + detail;
                 }
@@ -192,6 +193,42 @@ public final class HelperBridge {
             process = null;
         }
         stdin = null;
+    }
+
+    /**
+     * v5.3.0: what actually happened to a helper that never answered. A
+     * loader failure (a missing runtime DLL) kills the exe before main()
+     * with no output at all - the exit code is the only witness, and it is
+     * the difference between "reinstall/antivirus" and "report a bug".
+     * Any stderr the exe did print is merged into stdout
+     * (redirectErrorStream) and sits in the response queue as non-protocol
+     * lines - the first few are appended verbatim.
+     */
+    private static String describeProcessDeath() {
+        Process p = process;
+        StringBuilder sb = new StringBuilder();
+        try {
+            if (p == null) {
+                sb.append("process gone");
+            } else if (p.isAlive()) {
+                sb.append("process alive but silent");
+            } else {
+                sb.append("process exited with code ").append(p.exitValue());
+            }
+        } catch (Throwable t) {
+            sb.append("process state unreadable");
+        }
+        try {
+            String extra;
+            int n = 0;
+            while (n < 3 && (extra = responses.poll()) != null) {
+                sb.append("; output: ").append(extra);
+                n++;
+            }
+        } catch (Throwable ignored) {
+            // diagnostics only - never let them break the handshake
+        }
+        return sb.toString();
     }
 
     private static void shutdownProcess() {

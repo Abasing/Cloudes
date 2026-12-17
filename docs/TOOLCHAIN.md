@@ -48,7 +48,15 @@ cd /home/z/my-project/tools
 curl -L -o llvm-mingw.tar.xz \
   "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz"
 tar -xf llvm-mingw.tar.xz
-tools/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin/x86_64-w64-mingw32-gcc --version
+# llvm-mingw ships no libgcc, but rustc's windows-gnu target passes -lgcc.
+# The exe must link the unwinder STATICALLY anyway (native/.cargo/config.toml,
+# crt-static): llvm-mingw's dynamic libunwind.dll exists only inside this
+# toolchain - no Windows machine has it, and a dynamically linked exe dies
+# in the loader before main() ("no answer to HELLO" in every log since the
+# helper existed). Satisfy -lgcc with the STATIC libunwind archive:
+cp llvm-mingw-*/x86_64-w64-mingw32/lib/libunwind.a llvm-mingw-*/x86_64-w64-mingw32/lib/libgcc.a
+cp llvm-mingw-*/x86_64-w64-mingw32/lib/libunwind.a llvm-mingw-*/x86_64-w64-mingw32/lib/libgcc_eh.a
+llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64/bin/x86_64-w64-mingw32-gcc --version
 ```
 
 (On CI the workflows just `apt-get install gcc-mingw-w64-x86-64` - any
