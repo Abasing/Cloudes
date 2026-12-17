@@ -243,7 +243,7 @@ public final class HelperBridge {
 
     /** <configDir>/armorrepair (falls back to ./config/armorrepair). */
     private static File exeDirectory() {
-        File base = net.zaminmc.armorrepair.ArmorRepairConfig.getConfigDir();
+        File base = net.zaminmc.armorrepair.CloudesConfig.configDir();
         if (base == null) base = new File("config");
         return new File(base, "armorrepair");
     }

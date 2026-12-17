@@ -19,7 +19,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import net.zaminmc.armorrepair.ArmorRepair;
-import net.zaminmc.armorrepair.ArmorRepairConfig;
+import net.zaminmc.armorrepair.CloudesConfig;
 import net.zaminmc.armorrepair.ArmorRepairHandler;
 import net.zaminmc.armorrepair.DebugLog;
 import net.zaminmc.armorrepair.helper.HelperBridge;
@@ -74,7 +74,7 @@ public final class AutoToolsHandler {
     }
 
     private static void tick(Minecraft mc) {
-        if (!ArmorRepairConfig.autotoolsEnabled) {
+        if (!CloudesConfig.modEnabled && CloudesConfig.autotoolsEnabled) {
             return;
         }
         EntityPlayerSP player = mc.thePlayer;
@@ -109,7 +109,7 @@ public final class AutoToolsHandler {
 
         int desired = ToolSelector.select(activity, kind, tier,
                 hotbarView(player), player.inventory.currentItem,
-                ArmorRepairConfig.autotoolsEmptyHand);
+                CloudesConfig.autotoolsEmptyHand);
         if (desired < 0 || desired == player.inventory.currentItem) {
             return; // keep the held tool / already in hand
         }

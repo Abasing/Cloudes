@@ -69,7 +69,7 @@ public final class RepairKeybind {
         }
         if (!anyPress) return false;
 
-        if (!ArmorRepairConfig.requireDoublePress) {
+        if (!CloudesConfig.requireDoublePress) {
             return true; // single-press mode
         }
         long now = System.currentTimeMillis();

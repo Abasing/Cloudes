@@ -121,9 +121,10 @@ public class ArmorRepairHandler {
             }
         });
         // v4.5.0: the profile is loaded once and REUSED on every reload - the
-        // learned samples survive /armorrepair reload (and, persisted, restarts)
-        this.profile = ArmorRepairConfig.loadManualProfile();
-        this.brain = new RepairBrain(ArmorRepairConfig.buildSettings(), profile);
+        // learned samples survive reloads and, inside the active profile,
+        // restarts
+        this.profile = CloudesConfig.repairProfile;
+        this.brain = new RepairBrain(CloudesConfig.get().buildSettings(), profile);
         DebugLog.log("mod", "profile loaded: " + profile.summary());
     }
 
@@ -179,7 +180,7 @@ public class ArmorRepairHandler {
      * @return the reason code (null = started)
      */
     public String beginDiagnose(Minecraft mc, EntityPlayerSP player) {
-        if (!ArmorRepairConfig.exeMode() || !HelperBridge.isWindows()) {
+        if (!CloudesConfig.exeMode() || !HelperBridge.isWindows()) {
             return "no-exe";
         }
         if (activeFlow.get() != null || activeDiagnose.get() != null) {
@@ -205,15 +206,15 @@ public class ArmorRepairHandler {
         return null;
     }
 
-    /** Re-read the config file (used by /armorrepair reload). */
+    /** Re-apply the settings (used after profile loads and UI changes). */
     public void reloadConfig() {
         RepairBrain old = brain;
-        ArmorRepairConfig.load();
-        this.brain = new RepairBrain(ArmorRepairConfig.buildSettings(), this.profile);
+        this.profile = CloudesConfig.repairProfile;
+        this.brain = new RepairBrain(CloudesConfig.get().buildSettings(), this.profile);
         if (old.isRuntimeEnabled() != old.getSettings().enabled) {
             this.brain.setRuntimeEnabled(old.isRuntimeEnabled());
         }
-        log("info", "config reloaded: " + ArmorRepairConfig.summary());
+        log("info", "settings applied: " + CloudesConfig.summary());
     }
 
     /** The manual-mode profile (for /armorrepair profile status|reset). */
@@ -233,12 +234,11 @@ public class ArmorRepairHandler {
         }
         clientTicks++;
 
-        // v4.6.3: one visible line when the config was restored from the
-        // crash backup during this launch - a silent restore looks like
-        // nothing happened, and the player should know
-        if (ArmorRepairConfig.consumeConfigRestoredNotice()) {
-            chatOnClient(mc, "info", "config was damaged (crash or power cut) "
-                    + "and restored from the backup - your settings are intact");
+        // v5.2.0: one visible line when a damaged profile was recovered
+        // during this launch - a silent restore looks like nothing happened
+        String notice = CloudesConfig.consumeNotice();
+        if (notice != null) {
+            chatOnClient(mc, "info", notice);
         }
 
         if (lastPlayer != player) {
@@ -263,8 +263,8 @@ public class ArmorRepairHandler {
         }
 
         // ---- v4.5.0: the flow input lock (with transition logging) --------
-        boolean wantLock = ArmorRepairConfig.lockInputDuringFlow
-                && !ArmorRepairConfig.exeMode()
+        boolean wantLock = CloudesConfig.lockInputDuringFlow
+                && !CloudesConfig.exeMode()
                 && brain.isPacketClickPhase();
         boolean lockWas = FlowInputLock.isActive();
         FlowInputLock.setActive(wantLock);
@@ -351,7 +351,7 @@ public class ArmorRepairHandler {
         // persist the profile whenever it learned something
         if (profile.isDirty()) {
             profile.clearDirty();
-            ArmorRepairConfig.saveManualProfile(profile);
+            CloudesConfig.requestSave();
         }
     }
 
@@ -448,8 +448,8 @@ public class ArmorRepairHandler {
         // v4.5.0: EVERY server line lands in the debug file (the context for
         // every decision); the console mirror stays behind debugChat
         DebugLog.log("chat", "<- \"" + text + "\"");
-        if (ArmorRepairConfig.debugChat) {
-            ArmorRepair.LOGGER.info("[chat] type=" + event.type + " \"" + text + "\"");
+        if (CloudesConfig.debugChat) {
+            DebugLog.log("chat", "console mirror (verbose logging on)");
         }
         // The chat event may fire on a network thread depending on the channel
         // setup, so the shared list is guarded.
@@ -482,7 +482,7 @@ public class ArmorRepairHandler {
         // flow's screens become the fully-locked twin (all keys dead, all
         // clicks dead, ONLY Esc bails) and chat opens are canceled.
         if (FlowLockHost.onGuiOpen(event)) return;
-        if (!ArmorRepairConfig.guardInput || !InputGuard.isActive()) {
+        if (!CloudesConfig.guardInput || !InputGuard.isActive()) {
             // v4.5.0 exe-mode screen ownership: the helper exe pressed E for
             // the flow - the inventory screen it opens is FLOW-OWNED, so the
             // terminal paths and the watchdog may close it
@@ -557,7 +557,7 @@ public class ArmorRepairHandler {
 
         // ---- v3.0.0 extras ------------------------------------------------
         boolean screenClear = mc.currentScreen == null;
-        boolean nativeAvailable = ArmorRepairConfig.exeMode() && HelperBridge.isWindows();
+        boolean nativeAvailable = CloudesConfig.exeMode() && HelperBridge.isWindows();
         boolean[] keyUsable = new boolean[9];
         for (int i = 0; i < 9; i++) {
             keyUsable[i] = WinKeys.isUsable(
@@ -765,17 +765,11 @@ public class ArmorRepairHandler {
             DebugLog.log("drop", "C07PacketPlayerDigging("
                     + (dropAll ? "DROP_ALL_ITEMS" : "DROP_ITEM") + ") - "
                     + (dropAll ? "the whole held stack" : "one item") + " dropped");
-            if (ArmorRepairConfig.debug) {
-                ArmorRepair.LOGGER.info("[drop] C07PacketPlayerDigging("
-                        + (dropAll ? "DROP_ALL_ITEMS" : "DROP_ITEM") + ") - "
-                        + (dropAll ? "the whole held stack" : "one item")
-                        + " dropped");
-            }
         }
 
         @Override
         public void chatLine(String kind, String message) {
-            if (!ArmorRepairConfig.chatNotifications) return;
+            if (!CloudesConfig.chatNotifications) return;
             chatOnClient(mc, kind, message);
         }
 
@@ -791,12 +785,6 @@ public class ArmorRepairHandler {
             DebugLog.log("click", "C0EPacketClickWindow(window=0, slot=" + containerSlot
                     + ", button=" + hotbarIndex + ", mode=2 SWAP) -> prediction: "
                     + (prediction == null ? "null (normal for mode 2)" : prediction.toString()));
-            if (ArmorRepairConfig.debug) {
-                ArmorRepair.LOGGER.info("[click] C0EPacketClickWindow(window=0, slot="
-                        + containerSlot + ", button=" + hotbarIndex + ", mode=2 SWAP) -> "
-                        + "local prediction: " + (prediction == null
-                                ? "null (normal for mode 2)" : prediction.toString()));
-            }
         }
 
         @Override
@@ -807,18 +795,11 @@ public class ArmorRepairHandler {
             player.sendQueue.addToSendQueue(new C09PacketHeldItemChange(hotbarIndex));
             DebugLog.log("held", "C09PacketHeldItemChange(" + hotbarIndex
                     + ") - now holding hotbar slot " + hotbarIndex);
-            if (ArmorRepairConfig.debug) {
-                ArmorRepair.LOGGER.info("[held] C09PacketHeldItemChange(" + hotbarIndex
-                        + ") - now holding hotbar slot " + hotbarIndex);
-            }
         }
 
         @Override
         public void sendChat(String message) {
             DebugLog.log("send", "C01PacketChatMessage \"" + message + "\"");
-            if (ArmorRepairConfig.debug) {
-                ArmorRepair.LOGGER.info("[chat->] C01PacketChatMessage \"" + message + "\"");
-            }
             player.sendChatMessage(message);
         }
 
@@ -837,10 +818,6 @@ public class ArmorRepairHandler {
             screenOpenByFlowAtTick = clientTicks;
             DebugLog.log("gui", "C16 OPEN_INVENTORY_ACHIEVEMENT + GuiInventory - the "
                     + "inventory screen is open like pressing E (FLOW-OWNED)");
-            if (ArmorRepairConfig.debug) {
-                ArmorRepair.LOGGER.info("[gui] C16 OPEN_INVENTORY_ACHIEVEMENT + GuiInventory "
-                        + "- the inventory screen is open like pressing E");
-            }
         }
 
         @Override
@@ -853,10 +830,6 @@ public class ArmorRepairHandler {
                 player.closeScreen();
                 DebugLog.log("gui", "C0D CloseWindow(0) - the inventory screen is "
                         + "closed like pressing E");
-                if (ArmorRepairConfig.debug) {
-                    ArmorRepair.LOGGER.info("[gui] C0D CloseWindow(0) - the inventory screen "
-                            + "is closed like pressing E");
-                }
             }
             screenOpenByFlow = false;
         }
@@ -883,7 +856,7 @@ public class ArmorRepairHandler {
         @Override
         public void log(String level, String message) {
             ArmorRepairHandler.log(level, message);
-            if (ArmorRepairConfig.echoToChat && player != null
+            if (CloudesConfig.echoToChat && player != null
                     && ("warn".equals(level) || "error".equals(level) || "info".equals(level))) {
                 chatOnClient(mc, "error".equals(level) ? "fail" : "warn", message);
             }

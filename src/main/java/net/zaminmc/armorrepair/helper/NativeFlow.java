@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import net.zaminmc.armorrepair.ArmorRepairConfig;
+import net.zaminmc.armorrepair.CloudesConfig;
 import net.zaminmc.armorrepair.RepairBrain;
 
 /**
@@ -212,7 +212,7 @@ public final class NativeFlow implements Runnable {
                       int originalHeld,
                       RepairBrain.ItemView armorView, Listener listener) {
         this(brain, McPort.INSTANCE, BridgeLink.INSTANCE, armorIndex, hotbarE,
-                originalHeld, armorView, listener, ArmorRepairConfig.guardInput);
+                originalHeld, armorView, listener, CloudesConfig.guardInput);
     }
 
     /** Full constructor - the headless test injects its simulator here. */

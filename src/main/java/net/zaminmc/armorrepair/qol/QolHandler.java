@@ -10,7 +10,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.zaminmc.armorrepair.ArmorRepair;
-import net.zaminmc.armorrepair.ArmorRepairConfig;
+import net.zaminmc.armorrepair.CloudesConfig;
 import net.zaminmc.armorrepair.DebugLog;
 
 /**
@@ -62,13 +62,13 @@ public final class QolHandler {
     public void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.START) return;
         Minecraft mc = Minecraft.getMinecraft();
-        if (ArmorRepairConfig.blockCinematic && mc.gameSettings.smoothCamera) {
+        if (CloudesConfig.blockCinematic && mc.gameSettings.smoothCamera) {
             mc.gameSettings.smoothCamera = false;
             if (!cinematicNoteLogged) {
                 cinematicNoteLogged = true;
-                ArmorRepair.LOGGER.info("[qol] the cinematic camera was switched on -"
-                        + " forced back off (blockCinematic=true; set it false in"
-                        + " config/armorrepair.cfg to use cinematic mode)");
+                DebugLog.log("qol", "the cinematic camera was switched on - forced "
+                        + "back off immediately (blockCinematic; turn the option "
+                        + "off in the settings to use cinematic mode)");
             }
             // v4.5.0: every forced-off lands in the debug file (rate-limited
             // to once per 5 s - another mod fighting back would spam)
@@ -91,7 +91,7 @@ public final class QolHandler {
      */
     @SubscribeEvent
     public void onGuiOpen(GuiOpenEvent event) {
-        if (!ArmorRepairConfig.doubleTapChat) return;
+        if (!CloudesConfig.modEnabled || !CloudesConfig.doubleTapChat) return;
         if (event.gui == null || !(event.gui instanceof GuiChat)) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc == null || mc.thePlayer == null || mc.theWorld == null) return;
@@ -102,19 +102,12 @@ public final class QolHandler {
         if (firstChatTapMs > 0 && now - firstChatTapMs <= DOUBLE_TAP_MS) {
             firstChatTapMs = 0; // the second tap - the chat opens
             DebugLog.log("qol", "chat opened on the SECOND T press (the gate worked)");
-            if (ArmorRepairConfig.debug) {
-                ArmorRepair.LOGGER.info("[qol] chat opened on the second T press");
-            }
             return;
         }
         firstChatTapMs = now;
         event.setCanceled(true);
         DebugLog.log("qol", "first T press swallowed - the chat opens on the second "
                 + "press within " + DOUBLE_TAP_MS + " ms (doubleTapChat)");
-        if (ArmorRepairConfig.debug) {
-            ArmorRepair.LOGGER.info("[qol] the first T press was swallowed - press it"
-                    + " again within " + DOUBLE_TAP_MS + " ms to open the chat");
-        }
     }
 
     /**
@@ -128,7 +121,7 @@ public final class QolHandler {
     @SubscribeEvent
     public void onInteract(PlayerInteractEvent event) {
         if (event.action != PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK) return;
-        if (!ArmorRepairConfig.doubleTapChests) return;
+        if (!CloudesConfig.modEnabled || !CloudesConfig.doubleTapChests) return;
         Minecraft mc = Minecraft.getMinecraft();
         if (mc == null || mc.theWorld == null || mc.thePlayer == null) return;
         Block block = event.world.getBlockState(event.pos).getBlock();
@@ -146,9 +139,6 @@ public final class QolHandler {
         if (firstChestTapMs > 0 && now - firstChestTapMs <= DOUBLE_TAP_MS) {
             firstChestTapMs = 0; // the second press - the chest opens
             DebugLog.log("qol", "chest opened on the SECOND right-click (the gate worked)");
-            if (ArmorRepairConfig.debug) {
-                ArmorRepair.LOGGER.info("[qol] chest opened on the second right-click");
-            }
             return;
         }
         firstChestTapMs = now;
@@ -156,37 +146,22 @@ public final class QolHandler {
         DebugLog.log("qol", "first chest right-click swallowed - click again within "
                 + DOUBLE_TAP_MS + " ms to open it (doubleTapChests, "
                 + block.getClass().getSimpleName() + " at " + event.pos + ")");
-        if (ArmorRepairConfig.debug) {
-            ArmorRepair.LOGGER.info("[qol] the first chest right-click was swallowed -"
-                    + " click again within " + DOUBLE_TAP_MS + " ms to open it");
-        }
     }
 
-    /** One gray status line for /armorrepair qol. */
+    /** One gray status line for /cloude qol. */
     public static String statusLine() {
-        return "chat double-tap " + onOff(ArmorRepairConfig.doubleTapChat)
-                + ", chest double-click " + onOff(ArmorRepairConfig.doubleTapChests)
-                + ", cinematic block " + onOff(ArmorRepairConfig.blockCinematic);
+        return "chat double-tap " + onOff(CloudesConfig.doubleTapChat)
+                + ", chest double-click " + onOff(CloudesConfig.doubleTapChests)
+                + ", cinematic block " + onOff(CloudesConfig.blockCinematic);
     }
 
     private static String onOff(boolean v) {
         return v ? "on" : "off";
     }
 
-    /** /armorrepair qol chat|chests|cinematic on|off - returns false on a bad name. */
+    /** /cloude qol chat|chests|cinematic on|off - returns false on a bad name. */
     public static boolean setGuard(String name, boolean on) {
-        String n = name == null ? "" : name.toLowerCase();
-        if ("chat".equals(n)) ArmorRepairConfig.doubleTapChat = on;
-        else if ("chests".equals(n)) ArmorRepairConfig.doubleTapChests = on;
-        else if ("cinematic".equals(n)) ArmorRepairConfig.blockCinematic = on;
-        else return false;
-        DebugLog.log("qol", "guard " + n + " -> " + (on ? "on" : "off"));
-        if (ArmorRepairConfig.getConfigFile() != null) {
-            ArmorRepairConfig.getConfigFile()
-                    .get("qol", n, true, "input QoL guard").set(on);
-            ArmorRepairConfig.getConfigFile().save();
-        }
-        return true;
+        return CloudesConfig.setQolGuard(name, on);
     }
 
     public QolHandler() {

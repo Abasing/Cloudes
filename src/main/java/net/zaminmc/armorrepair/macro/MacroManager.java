@@ -1,6 +1,5 @@
 package net.zaminmc.armorrepair.macro;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,16 +12,17 @@ import net.minecraftforge.client.ClientCommandHandler;
 import org.lwjgl.input.Keyboard;
 
 import net.zaminmc.armorrepair.ArmorRepair;
+import net.zaminmc.armorrepair.CloudesConfig;
 import net.zaminmc.armorrepair.DebugLog;
 
 /**
  * The text-macro manager - Cloudes' rebuilt 5zig text-macro system.
  *
- * Lifecycle: {@link #init(File)} loads config/armorrepair/macros.json
- * once at mod init; {@link #tick(Minecraft, EntityPlayerSP)} runs every
- * client tick from {@link MacroHandler} and drives the chord state
- * machine; every change from the GUIs or the command goes straight back
- * to disk through {@link MacroStore}.
+ * Lifecycle: {@link #init()} points the live macro list at the ACTIVE
+ * PROFILE's macro definitions once at mod init; {@link #tick(Minecraft,
+ * EntityPlayerSP)} runs every client tick from {@link MacroHandler} and
+ * drives the chord state machine; every change from the GUIs goes straight
+ * back into the profile through {@link #save()}.
  *
  * Trigger gates (5zig's, kept exact): the player must exist and NO
  * screen may be open - a chord pressed into a chat field or an inventory
@@ -46,27 +46,40 @@ import net.zaminmc.armorrepair.DebugLog;
  */
 public final class MacroManager {
 
-    /** The live macro list (shared with the GUIs and the command). */
-    public static final List<TextMacro> macros =
-            new ArrayList<TextMacro>();
+    /** The live macro list - THE SAME list object as the profile's. */
+    public static List<TextMacro> macros = new ArrayList<TextMacro>();
 
-    private static File storeFile;
+    private static boolean initialized;
 
     private MacroManager() {
     }
 
-    /** Load the store (once, from the mod's init phase). */
-    public static void init(File configDir) {
-        storeFile = new File(configDir, "macros.json");
-        macros.clear();
-        macros.addAll(MacroStore.load(storeFile));
+    /** Point the live list at the profile's macro definitions (once, at init). */
+    public static void init() {
+        initialized = true;
+        onProfileApplied();
         DebugLog.log("macro", "text macros loaded: " + macros.size()
-                + " from " + storeFile.getName());
+                + " (from the active profile)");
     }
 
-    /** Persist the live list (called after every change). */
+    /**
+     * After a profile load/switch/import the config's list object is a NEW
+     * list - re-point the live view at it.
+     */
+    public static void onProfileApplied() {
+        if (CloudesConfig.get() != null) {
+            macros = CloudesConfig.macros;
+        }
+    }
+
+    /** Persist the live list into the active profile (called after every change). */
     public static boolean save() {
-        return MacroStore.save(storeFile, macros);
+        if (!initialized || CloudesConfig.get() == null) {
+            return false;
+        }
+        MacroStore.sanitize(macros);
+        CloudesConfig.requestSave();
+        return true;
     }
 
     /**
@@ -74,8 +87,11 @@ public final class MacroManager {
      * latched. Called from {@link MacroHandler} on the client thread.
      */
     public static void tick(Minecraft mc, EntityPlayerSP player) {
-        if (storeFile == null || macros.isEmpty()) {
+        if (!initialized || macros.isEmpty()) {
             return;
+        }
+        if (!CloudesConfig.modEnabled || !CloudesConfig.macroEnabled) {
+            return; // the master switch or the macro system is off
         }
         if (mc.currentScreen != null || player == null) {
             return; // in game only - the 5zig gate

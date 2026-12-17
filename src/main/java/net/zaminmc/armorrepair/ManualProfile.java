@@ -48,8 +48,8 @@ public final class ManualProfile {
     /** Ring capacity. */
     public static final int MAX_SAMPLES = 16;
 
-    private final int[] delays = new int[MAX_SAMPLES];
-    private final String[] sources = new String[MAX_SAMPLES];
+    private int[] delays = new int[MAX_SAMPLES];
+    private String[] sources = new String[MAX_SAMPLES];
     private int head;      // next write index (ring)
     private int count;     // valid samples (<= MAX_SAMPLES)
     private int emaTicks = -1;
@@ -61,7 +61,7 @@ public final class ManualProfile {
     public int playerSamples;   // source "macro"
     public int chatSamples;     // source "chat"
 
-    private boolean dirty;
+    private transient boolean dirty;
 
     /** Record one observed manual repair. Out-of-range delays are clamped. */
     public void recordSample(int delayTicks, String source) {
@@ -154,7 +154,7 @@ public final class ManualProfile {
         dirty = false;
     }
 
-    /** Forget everything (the /armorrepair profile reset path). */
+    /** Forget everything (the /cloude profiling reset path). */
     public void reset() {
         head = 0;
         count = 0;
@@ -168,7 +168,42 @@ public final class ManualProfile {
         dirty = true;
     }
 
-    /** One human status line for /armorrepair profile. */
+    /**
+     * Repairs the ring invariants after a profile load: a hand-edited or
+     * partially corrupted profile can never leave the ring inconsistent.
+     */
+    public void normalize() {
+        if (delays == null || delays.length != MAX_SAMPLES) {
+            delays = new int[MAX_SAMPLES];
+        }
+        if (sources == null || sources.length != MAX_SAMPLES) {
+            sources = new String[MAX_SAMPLES];
+        }
+        if (head < 0 || head >= MAX_SAMPLES) head = 0;
+        if (count < 0 || count > MAX_SAMPLES) count = MAX_SAMPLES;
+        for (int i = 0; i < MAX_SAMPLES; i++) {
+            if (delays[i] <= 0) delays[i] = 1;
+            if (sources[i] == null) sources[i] = "macro";
+        }
+        minDelay = Integer.MAX_VALUE;
+        maxDelay = Integer.MIN_VALUE;
+        for (int i = 0; i < count; i++) {
+            int idx = (head - count + i + MAX_SAMPLES * 2) % MAX_SAMPLES;
+            if (delays[idx] < minDelay) minDelay = delays[idx];
+            if (delays[idx] > maxDelay) maxDelay = delays[idx];
+        }
+        if (count == 0) {
+            minDelay = Integer.MAX_VALUE;
+            maxDelay = Integer.MIN_VALUE;
+        }
+        replaysSent = Math.max(0, replaysSent);
+        replaySuccesses = Math.max(0, replaySuccesses);
+        playerSamples = Math.max(0, playerSamples);
+        chatSamples = Math.max(0, chatSamples);
+        dirty = false;
+    }
+
+    /** One human status line for the profiling command. */
     public String summary() {
         if (count == 0) {
             return "no samples yet - repair a piece manually and the profile learns";

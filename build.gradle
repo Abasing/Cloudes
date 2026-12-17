@@ -21,6 +21,44 @@ minecraft {
     mappings = 'stable_22'
 }
 
+repositories {
+    mavenCentral()
+    maven { url = "https://maven.minecraftforge.net/" }
+    maven { url = "https://repo.polyfrost.org/releases" }
+}
+
+// OneConfig powers the whole configuration stack (settings UI, option
+// engine, serialization). It is compiled against but NOT packaged; the
+// tiny wrapper below is packaged instead and loads OneConfig at launch
+// (downloads it once into OneConfig/ next to the game dir, verified by
+// checksum, skipped when OneConfig is already installed as a mod).
+configurations {
+    embed
+}
+
+dependencies {
+    compileOnly 'cc.polyfrost:oneconfig-1.8.9-forge:0.2.2-alpha230'
+    // the full-dev build of the SAME version - its internal classes (the
+    // preferences and keybind registries) are needed at compile time; at
+    // runtime the wrapper-loaded OneConfig jar provides them
+    compileOnly 'cc.polyfrost:oneconfig-1.8.9-forge:0.2.2-alpha230:full-dev'
+    embed 'cc.polyfrost:oneconfig-wrapper-launchwrapper:1.0.0-beta17'
+}
+
+jar {
+    from(configurations.embed.collect { it.isDirectory() ? it : zipTree(it) }) {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/maven/'
+    }
+    manifest {
+        attributes(
+                'ModSide': 'CLIENT',
+                'TweakOrder': 0,
+                'ForceLoadAsMod': true,
+                'TweakClass': 'cc.polyfrost.oneconfig.loader.stage0.LaunchWrapperTweaker',
+        )
+    }
+}
+
 processResources {
     inputs.property 'version', project.version
     inputs.property 'mcversion', '1.8.9'

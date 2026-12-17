@@ -13,7 +13,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 
-import net.zaminmc.armorrepair.ArmorRepairConfig;
+import net.zaminmc.armorrepair.CloudesConfig;
 import net.zaminmc.armorrepair.DebugLog;
 import net.zaminmc.armorrepair.RepairKeybind;
 import net.zaminmc.armorrepair.helper.BridgeLink;
@@ -90,7 +90,7 @@ public final class BowHandler {
 
         @Override
         public boolean enabled() {
-            return ArmorRepairConfig.bowHelperEnabled;
+            return CloudesConfig.bowHelperEnabled;
         }
 
         @Override
@@ -193,17 +193,17 @@ public final class BowHandler {
 
         @Override
         public void persistBest(long durationMs) {
-            ArmorRepairConfig.setBowHelperBest(durationMs);
+            CloudesConfig.setBowHelperBest(durationMs);
         }
 
         @Override
         public long loadBest() {
-            return ArmorRepairConfig.bowHelperBestMs;
+            return CloudesConfig.bowHelperBestMs;
         }
 
         @Override
         public String mode() {
-            return ArmorRepairConfig.bowHelperMode;
+            return CloudesConfig.bowModeName();
         }
 
         private static ItemStack heldStack() {

@@ -1,5 +1,7 @@
 package net.zaminmc.armorrepair;
 
+import java.io.File;
+
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.FMLCommonHandler;
 import net.minecraftforge.fml.common.Mod;
@@ -120,114 +122,141 @@ public class ArmorRepair {
     public static final Logger LOGGER = LogManager.getLogger(NAME);
 
     private static ArmorRepairHandler handler;
+    /** The game config dir, captured in preInit (FMLInitializationEvent has no accessors). */
+    private static File configDir;
 
     /**
      * v4.5.0: a log line from code outside a flow (the brain's idle-time
-     * bookkeeping) - console + the client-side debug log file.
+     * bookkeeping) - the dedicated mod log file keeps the main log clean.
      */
     public static void note(String message) {
-        LOGGER.info("[Cloudes] " + message);
         DebugLog.log("brain", message);
     }
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
-        // v4.5.0: the client-side debug log - logs/armorrepair-latest.log,
+        // v4.5.0: the client-side debug log - logs/cloudes-latest.log,
         // rotated Minecraft-style on every start (the history archives stay)
-        DebugLog.init(event.getModConfigurationDirectory().getParentFile());
-        ArmorRepairConfig.init(event.getModConfigurationDirectory());
+        configDir = event.getModConfigurationDirectory();
+        DebugLog.init(configDir.getParentFile());
         DebugLog.log("mod", "Cloudes " + VERSION + " preInit - config dir "
-                + event.getModConfigurationDirectory().getAbsolutePath());
+                + configDir.getAbsolutePath());
     }
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
         if (FMLCommonHandler.instance().getSide() == Side.CLIENT) {
-            handler = new ArmorRepairHandler();
-            MinecraftForge.EVENT_BUS.register(handler);
+            // 5.2.0: the configuration stack is OneConfig (embedded - the
+            // wrapper loads it at launch). The whole mod now runs on the
+            // active profile; init it FIRST so every module reads loaded
+            // values.
+            boolean configReady = OneConfigGate.available();
+            if (configReady) {
+                try {
+                    CloudesConfig.init(configDir);
+                } catch (Throwable t) {
+                    configReady = false;
+                    DebugLog.log("config", "OneConfig failed to initialize: " + t);
+                }
+            }
+
+            handler = null;
+            if (configReady) {
+                handler = new ArmorRepairHandler();
+                MinecraftForge.EVENT_BUS.register(handler);
+            }
+            // THE command of the mod - registered always; when OneConfig is
+            // missing every path answers with the one-line explanation
             net.minecraftforge.client.ClientCommandHandler.instance
-                    .registerCommand(new ArmorRepairCommand(this));
+                    .registerCommand(new CloudesCommand());
 
-            // v4.0.0: the repair keybind (default Y) - one piece per trigger,
-            // double-press safety by default (v4.1.0)
-            RepairKeybind.register();
+            if (!configReady) {
+                LOGGER.warn("Cloudes needs OneConfig, which is not available in "
+                        + "this session. It downloads itself into OneConfig/ on the "
+                        + "first launch - start Minecraft once with an internet "
+                        + "connection and everything will load. /cloude explains this.");
+                DebugLog.log("mod", "OneConfig unavailable - the modules stay "
+                        + "inactive this session (no crash, defaults not applied)");
+            } else {
+                // v4.0.0: the repair keybind (default Y) - one piece per trigger,
+                // double-press safety by default (v4.1.0)
+                RepairKeybind.register();
 
-            // v4.2.0: the repair MACRO keybind (default TAB) - one real key
-            // press sends the configured command exactly like a chat Enter
-            // would; v4.2.2: the player's own manual repair key
-            RepairMacro.register();
+                // v4.2.0: the repair MACRO keybind (default TAB) - one real key
+                // press sends the configured command exactly like a chat Enter
+                // would; v4.2.2: the player's own manual repair key
+                RepairMacro.register();
 
-            // v4.4.0: the AimHelper - the standalone aim-assist feature in
-            // this mod (toggle G, GUI H, /aimhelper add|remove <player> to
-            // never target a player; every setting is persisted)
-            net.zaminmc.armorrepair.aim.AimHelper.register();
+                // v4.4.0: the AimHelper - toggle G, /cloude aim, the settings
+                // screen opens with F9
+                net.zaminmc.armorrepair.aim.AimHelper.register();
 
-            // v4.4.0: the input QoL guards - chat on a double-tap, chests on
-            // a double right-click, cinematic camera forced off
-            MinecraftForge.EVENT_BUS.register(
-                    new net.zaminmc.armorrepair.qol.QolHandler());
+                // v4.4.0: the input QoL guards - chat on a double-tap, chests on
+                // a double right-click, cinematic camera forced off
+                MinecraftForge.EVENT_BUS.register(
+                        new net.zaminmc.armorrepair.qol.QolHandler());
 
-            // v4.6.0: the BowHelper - the bow-boost helper (Fresh/Best draw
-            // replay through the helper exe's real mouse button; activation
-            // key default Left Ctrl, /bowhelper on|off|mode|reset)
-            net.zaminmc.armorrepair.bow.BowHandler.register();
-            MinecraftForge.EVENT_BUS.register(
-                    new net.zaminmc.armorrepair.bow.BowHandler());
-            net.minecraftforge.client.ClientCommandHandler.instance
-                    .registerCommand(new net.zaminmc.armorrepair.bow.BowHelperCommand());
+                // v4.6.0: the BowHelper - draw replay through the helper exe
+                // (/cloude bow)
+                net.zaminmc.armorrepair.bow.BowHandler.register();
+                MinecraftForge.EVENT_BUS.register(
+                        new net.zaminmc.armorrepair.bow.BowHandler());
 
-            // 5.1.0: the TEXT MACROS - the 5zig text-macro system rebuilt
-            // for Cloudes (chords of up to five keys, autoSend vs chat
-            // prefill, config/armorrepair/macros.json, /macro GUI)
-            net.zaminmc.armorrepair.macro.MacroManager.init(
-                    ArmorRepairConfig.getConfigDir());
-            MinecraftForge.EVENT_BUS.register(
-                    new net.zaminmc.armorrepair.macro.MacroHandler());
-            net.minecraftforge.client.ClientCommandHandler.instance
-                    .registerCommand(new net.zaminmc.armorrepair.macro.MacroCommand());
+                // 5.1.0: the TEXT MACROS - the 5zig text-macro system, the
+                // definitions live in the active profile (/cloude macro)
+                net.zaminmc.armorrepair.macro.MacroManager.init();
+                MinecraftForge.EVENT_BUS.register(
+                        new net.zaminmc.armorrepair.macro.MacroHandler());
 
-            // 5.1.0: AUTOTOOLS - hotbar-only tool selection through the
-            // helper exe (the mod decides, the exe presses the digit key;
-            // /autotools on|off|durability, default off)
-            MinecraftForge.EVENT_BUS.register(
-                    new net.zaminmc.armorrepair.autotools.AutoToolsHandler());
-            net.minecraftforge.client.ClientCommandHandler.instance
-                    .registerCommand(new net.zaminmc.armorrepair.autotools.AutoToolsCommand());
+                // 5.1.0: AUTOTOOLS - hotbar-only tool selection through the
+                // helper exe (/cloude autotools, default off)
+                MinecraftForge.EVENT_BUS.register(
+                        new net.zaminmc.armorrepair.autotools.AutoToolsHandler());
+            }
 
             // v3.0.0: own the external helper exe for the whole session. It is
             // started in the background (non-blocking) and dies automatically
             // when Minecraft exits (shutdown hook + stdin EOF + pid watch in
             // the exe itself).
-            if (HelperBridge.isWindows()) {
+            if (configReady && HelperBridge.isWindows()) {
                 Thread spawner = new Thread(new Runnable() {
                     public void run() {
                         String err = HelperBridge.ensureAlive();
                         if (err != null) {
-                            LOGGER.warn("[helper] could not start the CloudesHelper exe: "
-                                    + err + " - repair flows will use the packet fallback");
+                            DebugLog.log("helper", "could not start the CloudesHelper "
+                                    + "exe: " + err + " - repair flows will use the "
+                                    + "packet fallback");
                         }
                     }
                 }, "ArmorRepair-HelperStart");
                 spawner.setDaemon(true);
                 spawner.start();
-            } else {
-                LOGGER.info("[helper] not Windows - the exe input mode is unavailable, "
-                        + "packet fallback will be used");
+            } else if (configReady) {
+                DebugLog.log("helper", "not Windows - the exe input mode is "
+                        + "unavailable, packet fallback will be used");
             }
 
             Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
                 public void run() {
                     HelperBridge.stop();
+                    CloudesConfig.shutdown();
                     DebugLog.close();
                 }
             }, "ArmorRepair-Shutdown"));
 
-            LOGGER.info("Cloudes " + VERSION + " loaded (client-side only, input mode: "
-                    + ArmorRepairConfig.inputMode + ", repair key: " + RepairKeybind.name()
-                    + ", macro key: " + RepairMacro.name()
-                    + "). " + ArmorRepairConfig.summary());
-            DebugLog.log("mod", "Cloudes " + VERSION + " loaded - "
-                    + ArmorRepairConfig.summary());
+            if (configReady) {
+                DebugLog.log("mod", "Cloudes " + VERSION + " loaded - "
+                        + loadedSummary());
+            }
+        }
+    }
+
+    /** The loaded-settings line for the debug log (null-safe). */
+    private static String loadedSummary() {
+        try {
+            return CloudesConfig.summary();
+        } catch (Throwable t) {
+            return "(config summary unavailable)";
         }
     }
 

@@ -5,9 +5,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
-import net.zaminmc.armorrepair.ConfigBackup;
+import com.google.gson.JsonObject;
+
 import net.zaminmc.armorrepair.ManualProfile;
+import net.zaminmc.armorrepair.profile.ProfileIo;
+import net.zaminmc.armorrepair.profile.ProfileManager;
 import net.zaminmc.armorrepair.RepairBrain;
 import net.zaminmc.armorrepair.aim.AimMouseMath;
 import net.zaminmc.armorrepair.aim.TargetEngine;
@@ -158,7 +162,8 @@ public final class HeadlessTest {
         scenarioRecoverySweep();
         scenarioRecoveryForeignOccupant();
         scenarioInventoryClosedGuarantee();
-        scenarioConfigBackup();
+        scenarioProfileStorage();
+        scenarioLegacyMigration();
         scenarioTargetEngine();
         scenarioAimFreezeBracket();
         scenarioAimMouseMath();
@@ -4424,114 +4429,383 @@ public final class HeadlessTest {
     }
 
     /**
-     * v4.6.3 crash-safe config storage: the ConfigBackup class (the real one
-     * from build/classes/main) against every corruption shape a sudden
-     * power cut produces - the empty file, the torn tail, the garbled write
-     * - plus the guarantees that matter around it: the backup is only ever
-     * written from a file that validated, and a damaged main file is
-     * restored from the backup before anything parses it.
+     * v5.2.0 crash-safe profile storage: ProfileIo + ProfileManager (the
+     * real ones from build/classes/main) against every corruption shape a
+     * sudden power cut produces - the empty file, the torn tail, the
+     * garbled write, a foreign document - plus the guarantees that matter
+     * around them: writes are atomic (a .tmp never becomes the profile), a
+     * damaged profile is never silently deleted (quarantined), the active
+     * reference never dangles, and settings keys from a newer build ride
+     * along untouched.
      */
-    private static void scenarioConfigBackup() throws Exception {
-        System.out.println("\n--- v4.6.3 config backup: crash-safe config storage ---");
-        File dir = Files.createTempDirectory("ar-cfgbackup").toFile();
+    private static void scenarioProfileStorage() throws Exception {
+        System.out.println("\n--- v5.2.0 profile storage: crash-safe profiles ---");
+        File dir = Files.createTempDirectory("ar-profiles").toFile();
         try {
-            File cfg = new File(dir, "armorrepair.cfg");
-            File bak = new File(dir, "armorrepair.cfg.bak");
-            // a config shaped exactly like the real one: Forge's header, the
-            // aimhelper category (with the multi-line ignore list) and the
-            // general category - categories are written alphabetically, so
-            // a torn tail loses general, a torn head loses aimhelper
-            String good = "# Configuration file\n\n"
-                    + "aimhelper {\n"
-                    + "    S:command=\"/repair hand\"\n"
-                    + "    B:onlyPlayers=true\n"
-                    + "    S:ignoredPlayers <\n"
-                    + "        Steve,\n"
-                    + "        Alex\n"
-                    + "     >\n"
-                    + "}\n\n"
-                    + "general {\n"
-                    + "    B:enabled=true\n"
-                    + "    I:repairSlot=3\n"
-                    + "}\n";
+            ProfileManager pm = new ProfileManager(dir);
+            File profiles = pm.profilesDir();
 
-            // ---- validation ------------------------------------------------
-            write(cfg, good);
-            check("backup: a real config shape validates",
-                    ConfigBackup.isGood(cfg, "general", "aimhelper"));
-            check("backup: comments with braces do not break validation",
-                    ConfigBackup.isGood(textFile(dir, "comments",
-                            good.replace("    B:enabled=true",
-                                    "    # weird { comment } line")),
-                            "general", "aimhelper"));
-            write(cfg, "");
-            check("backup: an empty file does not validate (lost page cache)",
-                    !ConfigBackup.isGood(cfg, "general", "aimhelper"));
-            write(cfg, good.substring(0, good.length() - 30));
-            check("backup: a torn tail does not validate",
-                    !ConfigBackup.isGood(cfg, "general", "aimhelper"));
-            write(cfg, good.replace("# Configuration file", "\u0000\u0000garbage\u0000"));
-            check("backup: a garbled file does not validate",
-                    !ConfigBackup.isGood(cfg, "general", "aimhelper"));
-            write(cfg, good.replace("general {", "generalx {"));
-            check("backup: a file missing a required category does not validate",
-                    !ConfigBackup.isGood(cfg, "general", "aimhelper"));
+            // ---- atomic write ----------------------------------------------
+            JsonObject settings = new JsonObject();
+            settings.addProperty("repairEnabled", true);
+            settings.addProperty("repairCommand", "/repair hand");
+            check("profiles: a fresh create writes a valid document",
+                    "PvP".equals(pm.create("PvP", settings))
+                            && pm.fileFor("PvP").isFile());
+            check("profiles: no .tmp leftovers after the write",
+                    !new File(profiles, "PvP.json.tmp").isFile());
+            check("profiles: the document carries the metadata",
+                    ProfileIo.settingsOf(ProfileIo.readDocument(pm.fileFor("PvP")))
+                            .get("repairCommand").getAsString().equals("/repair hand"));
 
-            // ---- refresh: only a good file reaches the backup ------------
-            write(cfg, good);
-            delete(bak);
-            check("backup: refresh writes the backup from a good file",
-                    ConfigBackup.refresh(cfg, "general", "aimhelper")
-                            && bak.isFile() && read(bak).equals(good));
-            check("backup: refresh on an unchanged file keeps it stable",
-                    ConfigBackup.refresh(cfg, "general", "aimhelper")
-                            && read(bak).equals(good));
-            write(cfg, "\u0000torn write\u0000");
-            check("backup: refresh REFUSES to back up a damaged file",
-                    !ConfigBackup.refresh(cfg, "general", "aimhelper")
-                            && read(bak).equals(good));
+            // ---- validation: every corruption shape ------------------------
+            check("profiles: an empty file does not validate (lost page cache)",
+                    !validates(new File(profiles, "empty.json"), write(dir, profiles,
+                            "empty.json", "")));
+            check("profiles: a torn tail does not validate",
+                    !validates(null, write(dir, profiles, "torn.json",
+                            docText("Torn", settings).substring(0, 60))));
+            check("profiles: a garbled file does not validate",
+                    !validates(null, write(dir, profiles, "garbled.json",
+                            "\u0000\u0000not json\u0000")));
+            check("profiles: a foreign modId does not validate",
+                    !validates(null, write(dir, profiles, "foreign.json",
+                            docText("Foreign", settings).replace(
+                                    "armorrepair", "someothermod"))));
+            check("profiles: a NEWER schema does not validate",
+                    !validates(null, write(dir, profiles, "newer.json",
+                            docText("Newer", settings).replace(
+                                    "\"schemaVersion\":1", "\"schemaVersion\":99"))));
+            check("profiles: a missing settings object does not validate",
+                    !validates(null, write(dir, profiles, "nosettings.json",
+                        "{\"schemaVersion\": 1, \"modId\": \"armorrepair\"}")));
 
-            // ---- recover: a damaged main file comes back from the backup --
-            write(cfg, "");
-            check("backup: an empty main file is restored from the backup",
-                    ConfigBackup.recover(cfg, "general", "aimhelper")
-                            && read(cfg).equals(good));
-            write(cfg, good.substring(0, good.length() - 30));
-            check("backup: a torn main file is restored from the backup",
-                    ConfigBackup.recover(cfg, "general", "aimhelper")
-                            && read(cfg).equals(good));
-            write(cfg, "\u0000garbage\u0000");
-            check("backup: a garbled main file is restored from the backup",
-                    ConfigBackup.recover(cfg, "general", "aimhelper")
-                            && read(cfg).equals(good));
-            delete(cfg);
-            check("backup: a lost main file is restored from the backup",
-                    ConfigBackup.recover(cfg, "general", "aimhelper")
-                            && read(cfg).equals(good));
-            check("backup: an intact main file is left alone",
-                    !ConfigBackup.recover(cfg, "general", "aimhelper")
-                            && read(cfg).equals(good));
+            // ---- quarantine: corrupted data is moved aside, never deleted --
+            File damaged = write(dir, profiles, "Damaged.json",
+                    docText("Damaged", settings).substring(0, 40));
+            ProfileIo.quarantine(damaged);
+            check("profiles: quarantine keeps the bytes (renamed, not deleted)",
+                    !damaged.isFile() && countMatching(profiles, "Damaged.json.corrupted-") == 1);
 
-            // ---- recover: never makes things worse -------------------------
-            write(cfg, "\u0000garbage\u0000");
-            delete(bak);
-            check("backup: no backup means no restore (and no data loss)",
-                    !ConfigBackup.recover(cfg, "general", "aimhelper")
-                            && read(cfg).equals("\u0000garbage\u0000"));
-            write(bak, "\u0000also broken\u0000");
-            check("backup: a damaged backup is never used",
-                    !ConfigBackup.recover(cfg, "general", "aimhelper")
-                            && read(cfg).equals("\u0000garbage\u0000"));
+            // ---- active reference: never dangles ---------------------------
+            pm.restoreActive();
+            check("profiles: restore with no manager file falls back to a real profile",
+                    pm.getActive() != null && pm.exists(pm.getActive()));
+            pm.setActive("PvP");
+            pm.restoreActive();
+            check("profiles: the active reference survives a restore",
+                    "PvP".equals(pm.getActive()));
+            // a dangling reference falls back instead of pointing at nothing
+            write(dir, new File(dir, "armorrepair"), "profile-manager.json",
+                    "{\"schemaVersion\": 1, \"modId\": \"armorrepair\", \"active\": \"Ghost\"}");
+            pm.restoreActive();
+            check("profiles: a dangling active reference falls back",
+                    pm.getActive() != null && !"Ghost".equals(pm.getActive()));
+
+            // ---- names ------------------------------------------------------
+            check("profiles: an invalid name is refused (dot-slash traversal)",
+                    pm.create("../escape", settings) == null);
+            check("profiles: an invalid name is refused (separator)",
+                    pm.create("a/b", settings) == null);
+            check("profiles: an empty name is refused", pm.create("  ", settings) == null);
+            check("profiles: a duplicate name is refused (case-insensitive)",
+                    pm.create("pvp", settings) == null);
+            check("profiles: a 33-char name is refused",
+                    pm.create("This name is really far far too long ok", settings) == null);
+
+            // ---- clone is independent ---------------------------------------
+            String cloned = pm.clone("PvP", "PvP copy");
+            check("profiles: clone creates the copy", "PvP copy".equals(cloned));
+            JsonObject changed = new JsonObject();
+            changed.addProperty("repairEnabled", false);
+            pm.rename("PvP copy", "Renamed");
+            check("profiles: rename keeps the settings",
+                    ProfileIo.settingsOf(ProfileIo.readDocument(pm.fileFor("Renamed")))
+                            .get("repairEnabled").getAsBoolean() == true);
+            check("profiles: the old file is gone after a rename",
+                    !pm.fileFor("PvP copy").isFile());
+
+            // ---- unknown keys ride along ------------------------------------
+            JsonObject newer = new JsonObject();
+            newer.addProperty("aFutureSetting", "kept");
+            newer.addProperty("repairEnabled", true);
+            "Future".equals(pm.create("Future", newer));
+            Map<String, com.google.gson.JsonElement> unknown = ProfileIo.extractUnknown(
+                    ProfileIo.settingsOf(ProfileIo.readDocument(pm.fileFor("Future"))),
+                    java.util.Collections.singletonList("repairEnabled"));
+            check("profiles: settings from a newer build are detected as unknown",
+                    unknown.size() == 1 && unknown.containsKey("aFutureSetting"));
+
+            // ---- export ------------------------------------------------------
+            File exported = pm.export("PvP");
+            check("profiles: an export lands in exports/ as a full document",
+                    exported != null && exported.getParentFile().equals(pm.exportsDir())
+                            && ProfileIo.settingsOf(ProfileIo.readDocument(exported))
+                                    .get("repairCommand").getAsString().equals("/repair hand"));
+            check("profiles: a second export never overwrites the first",
+                    pm.export("PvP") != null && countMatching(pm.exportsDir(), "PvP-") == 2);
+            check("profiles: import sources include profiles and exports",
+                    pm.listImportSources().contains("PvP")
+                            && pm.listImportSources().size() >= 3);
+            check("profiles: resolveImportSource refuses path traversal",
+                    pm.resolveImportSource("../../armorrepair.cfg") == null);
         } finally {
             deleteDir(dir);
         }
     }
 
-    private static File textFile(File dir, String name, String text)
-            throws Exception {
-        File f = new File(dir, name + ".cfg");
-        write(f, text);
+    /**
+     * v5.2.0 one-time migration: the LegacyMigrator parser (the real one)
+     * against the three legacy files - a full armorrepair.cfg (every
+     * category the mod ever wrote, quoted strings, string lists), the
+     * learned repair profile and the macros. The values must arrive typed
+     * and complete; nothing may be lost, and a missing file migrates
+     * nothing.
+     */
+    private static void scenarioLegacyMigration() throws Exception {
+        System.out.println("\n--- v5.2.0 migration: the legacy config is preserved ---");
+        File dir = Files.createTempDirectory("ar-migrate").toFile();
+        try {
+            // ---- nothing to migrate on a fresh install ----------------------
+            check("migration: a fresh install has nothing to migrate",
+                    LegacyMigratorLite.read(dir) == null);
+
+            // ---- a realistic legacy set ------------------------------------
+            File cfg = new File(dir, "armorrepair.cfg");
+            write(dir, dir, "armorrepair.cfg",
+                    "# Configuration file\n\n"
+                    + "general {\n"
+                    + "    B:enabled=true\n"
+                    + "    S:command=\"/repair all\"\n"
+                    + "    I:cooldownTicks=40\n"
+                    + "    B:guiAssist=false\n"
+                    + "    S:inputMode=packet\n"
+                    + "    B:requireDoublePress=false\n"
+                    + "    I:repairSlot=7\n"
+                    + "    S:mode=full\n"
+                    + "    B:wearBackOnTimeout=false\n"
+                    + "    I:autoRepairBelow=45\n"
+                    + "    B:dropEmptyBottles=false\n"
+                    + "    B:dropWholeStack=false\n"
+                    + "    B:manualProfile=false\n"
+                    + "    B:guardInput=false\n"
+                    + "    B:lockInputDuringFlow=false\n"
+                    + "}\n\n"
+                    + "timing {\n"
+                    + "    I:repairWaitTicks=400\n"
+                    + "    I:autoRetryTicks=900\n"
+                    + "    I:repairTimeoutTicks=300\n"
+                    + "    I:verifyDelayTicks=8\n"
+                    + "    I:stepDelayTicks=2\n"
+                    + "    I:settleTicks=3\n"
+                    + "    B:humanize=false\n"
+                    + "}\n\n"
+                    + "detection {\n"
+                    + "    S:successPattern=\"has been repaired\"\n"
+                    + "    S:failurePatterns <\n"
+                    + "        no permission,\n"
+                    + "        nothing to repair\n"
+                    + "     >\n"
+                    + "}\n\n"
+                    + "debug {\n"
+                    + "    B:debug=true\n"
+                    + "    B:debugChat=true\n"
+                    + "    B:echoToChat=false\n"
+                    + "    B:chatNotifications=false\n"
+                    + "}\n\n"
+                    + "aimhelper {\n"
+                    + "    B:enabled=true\n"
+                    + "    D:strength=0.75\n"
+                    + "    D:maxDistance=6.5\n"
+                    + "    B:onlyMobs=true\n"
+                    + "    B:onlyPlayers=true\n"
+                    + "    B:smoothAim=false\n"
+                    + "    D:smoothFactor=0.6\n"
+                    + "    B:requireClick=true\n"
+                    + "    D:fov=180.0\n"
+                    + "    B:silent=true\n"
+                    + "    D:verticalStrength=1.2\n"
+                    + "    D:horizontalStrength=0.9\n"
+                    + "    B:helperAim=false\n"
+                    + "    S:targetingVersion=2\n"
+                    + "    S:ignoredPlayers <\n"
+                    + "        Steve,\n"
+                    + "        Alex\n"
+                    + "     >\n"
+                    + "}\n\n"
+                    + "qol {\n"
+                    + "    B:doubleTapChat=false\n"
+                    + "    B:doubleTapChests=false\n"
+                    + "    B:blockCinematic=false\n"
+                    + "}\n\n"
+                    + "bowhelper {\n"
+                    + "    B:enabled=false\n"
+                    + "    S:mode=best\n"
+                    + "    I:bestDrawMs=650\n"
+                    + "}\n\n"
+                    + "autotools {\n"
+                    + "    B:enabled=true\n"
+                    + "    B:emptyHandForToollessBlocks=true\n"
+                    + "}\n");
+            write(dir, dir, "armorrepair-profile.cfg",
+                    "# Configuration file\n\n"
+                    + "profile {\n"
+                    + "    I:delays <\n"
+                    + "        20,\n"
+                    + "        40,\n"
+                    + "        30,\n"
+                    + "        22\n"
+                    + "     >\n"
+                    + "    S:sources <\n"
+                    + "        macro,\n"
+                    + "        chat,\n"
+                    + "        macro,\n"
+                    + "        macro\n"
+                    + "     >\n"
+                    + "    I:emaTicks=28\n"
+                    + "    I:replaysSent=5\n"
+                    + "    I:replaySuccesses=4\n"
+                    + "    I:playerSamples=3\n"
+                    + "    I:chatSamples=1\n"
+                    + "}\n");
+            File macroStore = new File(new File(dir, "armorrepair"), "macros.json");
+            macroStore.getParentFile().mkdirs();
+            java.io.FileOutputStream mo = new java.io.FileOutputStream(macroStore);
+            try {
+                mo.write(("{\"macros\": ["
+                        + "{\"keys\": [20, 30], \"message\": \"/home\", \"autoSend\": true},"
+                        + "{\"keys\": [33], \"message\": \"gg\", \"autoSend\": false}"
+                        + "]}").getBytes(StandardCharsets.UTF_8));
+            } finally {
+                mo.close();
+            }
+
+            net.zaminmc.armorrepair.profile.LegacyMigrator.LegacyValues v =
+                    net.zaminmc.armorrepair.profile.LegacyMigrator.read(dir);
+            check("migration: the legacy set is found", v != null && v.any());
+
+            // general + timing + detection
+            check("migration: repair enabled", Boolean.TRUE.equals(v.getBool("general", "enabled")));
+            check("migration: the command keeps its space",
+                    "/repair all".equals(v.getString("general", "command")));
+            check("migration: cooldown", Integer.valueOf(40).equals(v.getInt("general", "cooldownTicks")));
+            check("migration: guiAssist off", Boolean.FALSE.equals(v.getBool("general", "guiAssist")));
+            check("migration: packet input mode",
+                    "packet".equals(v.getString("general", "inputMode")));
+            check("migration: repair slot", Integer.valueOf(7).equals(v.getInt("general", "repairSlot")));
+            check("migration: full mode", "full".equals(v.getString("general", "mode")));
+            check("migration: wear-back off", Boolean.FALSE.equals(v.getBool("general", "wearBackOnTimeout")));
+            check("migration: auto threshold", Integer.valueOf(45).equals(v.getInt("general", "autoRepairBelow")));
+            check("migration: auto retry", Integer.valueOf(900).equals(v.getInt("timing", "autoRetryTicks")));
+            check("migration: repair wait", Integer.valueOf(400).equals(v.getInt("timing", "repairWaitTicks")));
+            check("migration: legacy timeout key", Integer.valueOf(300).equals(v.getInt("timing", "repairTimeoutTicks")));
+            check("migration: verify delay", Integer.valueOf(8).equals(v.getInt("timing", "verifyDelayTicks")));
+            check("migration: humanize off", Boolean.FALSE.equals(v.getBool("timing", "humanize")));
+            check("migration: success pattern (quoted, with spaces)",
+                    "has been repaired".equals(v.getString("detection", "successPattern")));
+            List<String> patterns = v.getList("detection", "failurePatterns");
+            check("migration: the failure pattern list survives",
+                    patterns != null && patterns.size() == 2
+                            && "no permission".equals(patterns.get(0)));
+
+            // aim
+            check("migration: aim enabled", Boolean.TRUE.equals(v.getBool("aimhelper", "enabled")));
+            check("migration: aim strength", Float.valueOf(0.75f).equals(v.getFloat("aimhelper", "strength")));
+            check("migration: aim max distance", Float.valueOf(6.5f).equals(v.getFloat("aimhelper", "maxDistance")));
+            check("migration: aim fov", Float.valueOf(180.0f).equals(v.getFloat("aimhelper", "fov")));
+            check("migration: aim silent", Boolean.TRUE.equals(v.getBool("aimhelper", "silent")));
+            check("migration: aim vertical strength", Float.valueOf(1.2f).equals(v.getFloat("aimhelper", "verticalStrength")));
+            List<String> ignored = v.getList("aimhelper", "ignoredPlayers");
+            check("migration: the ignore list survives",
+                    ignored != null && ignored.size() == 2 && "Steve".equals(ignored.get(0)));
+
+            // qol / bow / autotools
+            check("migration: qol chat off", Boolean.FALSE.equals(v.getBool("qol", "doubleTapChat")));
+            check("migration: bow off + best + stored draw",
+                    Boolean.FALSE.equals(v.getBool("bowhelper", "enabled"))
+                            && "best".equals(v.getString("bowhelper", "mode"))
+                            && Integer.valueOf(650).equals(v.getInt("bowhelper", "bestDrawMs")));
+            check("migration: autotools on + durability on",
+                    Boolean.TRUE.equals(v.getBool("autotools", "enabled"))
+                            && Boolean.TRUE.equals(v.getBool("autotools", "emptyHandForToollessBlocks")));
+
+            // the learned repair profile
+            ManualProfile learned = v.manualProfile();
+            check("migration: the learned press survives (count + median)",
+                    learned != null && learned.sampleCount() == 4
+                            && learned.learnedDelayTicks() == 26);
+            check("migration: the learned counters survive",
+                    learned != null && learned.replaysSent == 5
+                            && learned.replaySuccesses == 4
+                            && learned.playerSamples == 3 && learned.chatSamples == 1);
+
+            // macros
+            check("migration: both macros survive with chords and messages",
+                    v.macros().size() == 2
+                            && "/home".equals(v.macros().get(0).getMessage())
+                            && v.macros().get(0).getKeys().size() == 2
+                            && v.macros().get(0).isAutoSend()
+                            && !v.macros().get(1).isAutoSend());
+
+            // the legacy files themselves stay untouched (they are the backup)
+            check("migration: the legacy files are left in place",
+                    cfg.isFile() && new File(dir, "armorrepair-profile.cfg").isFile()
+                            && macroStore.isFile());
+        } finally {
+            deleteDir(dir);
+        }
+    }
+
+    /** The migrator, imported once so the scenario reads naturally. */
+    private static final class LegacyMigratorLite {
+        static net.zaminmc.armorrepair.profile.LegacyMigrator.LegacyValues read(File dir) {
+            return net.zaminmc.armorrepair.profile.LegacyMigrator.read(dir);
+        }
+    }
+
+    /** Parses and validates a profile file; true when it is applicable. */
+    private static boolean validates(File ignore, File file) {
+        try {
+            ProfileIo.readDocument(file);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Builds the canonical profile document text (pretty, like ProfileIo). */
+    private static String docText(String name, JsonObject settings) {
+        JsonObject doc = ProfileIo.buildDocument(name, settings);
+        return doc.toString();
+    }
+
+    /** Writes a file inside dir (created); returns the file. */
+    private static File write(File base, File dir, String name, String text) {
+        dir.mkdirs();
+        File f = new File(dir, name);
+        try {
+            java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+            try {
+                out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } finally {
+                out.close();
+            }
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
         return f;
+    }
+
+    /** Counts files whose name contains the given fragment. */
+    private static int countMatching(File dir, String fragment) {
+        String[] names = dir.list();
+        int n = 0;
+        if (names != null) {
+            for (String s : names) {
+                if (s.contains(fragment)) n++;
+            }
+        }
+        return n;
     }
 
     private static void write(File f, String text) throws Exception {

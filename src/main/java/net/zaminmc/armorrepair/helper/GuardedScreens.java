@@ -4,7 +4,7 @@ import java.io.IOException;
 
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.inventory.GuiInventory;
-import net.zaminmc.armorrepair.ArmorRepairConfig;
+import net.zaminmc.armorrepair.CloudesConfig;
 
 /**
  * The inventory screen a native exe flow opens for its swaps (v4.0.0,
@@ -63,7 +63,7 @@ public final class GuardedScreens {
                 this.mc.thePlayer.closeScreen();
                 return;
             }
-            if (!ArmorRepairConfig.guardInput) {
+            if (!CloudesConfig.guardInput) {
                 super.keyTyped(typedChar, keyCode); // guard disabled: vanilla behavior
                 return;
             }
@@ -77,7 +77,7 @@ public final class GuardedScreens {
         @Override
         protected void mouseClicked(int mouseX, int mouseY, int mouseButton)
                 throws IOException {
-            if (!ArmorRepairConfig.guardInput) {
+            if (!CloudesConfig.guardInput) {
                 super.mouseClicked(mouseX, mouseY, mouseButton);
             }
             // else dead by design - the exe flow hovers and presses digits,
@@ -86,14 +86,14 @@ public final class GuardedScreens {
 
         @Override
         protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
-            if (!ArmorRepairConfig.guardInput) {
+            if (!CloudesConfig.guardInput) {
                 super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
             }
         }
 
         @Override
         protected void mouseReleased(int mouseX, int mouseY, int state) {
-            if (!ArmorRepairConfig.guardInput) {
+            if (!CloudesConfig.guardInput) {
                 super.mouseReleased(mouseX, mouseY, state);
             }
         }

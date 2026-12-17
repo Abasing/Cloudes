@@ -20,7 +20,7 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent.ClientTickEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent.Phase;
-import net.zaminmc.armorrepair.ArmorRepairConfig;
+import net.zaminmc.armorrepair.CloudesConfig;
 import net.zaminmc.armorrepair.DebugLog;
 import net.zaminmc.armorrepair.helper.FlowInputLock;
 
@@ -72,14 +72,8 @@ public class AimAssistHandler {
       if (mc.theWorld == null || mc.thePlayer == null) {
          return;
       }
-      // v4.6.3: one chat line when the load migrated a pre-4.6.2
-      // config to the new targeting (both-off -> players-only)
-      if (AimAssistConfig.consumeTargetingNotice()) {
-         mc.thePlayer.addChatMessage(new ChatComponentText(
-               EnumChatFormatting.AQUA + "[Cloudes] " + EnumChatFormatting.WHITE
-               + "AimHelper targeting updated: players only now - villagers"
-               + " and NPCs are never targeted. Press H to adjust."));
-      }
+      // v5.2.0: the targeting migration (pre-4.6.2 configs) happens once in
+      // the profile migration path - no per-load notice here anymore
       // v4.7.0: a retained target must never outlive its world - respawn
       // and dimension changes hand out new world/player/entity objects, so
       // the engine state resets the moment either identity changes
@@ -91,7 +85,7 @@ public class AimAssistHandler {
          this.target = null;
          this.targetFrozen = false;
       }
-      if (!AimHelper.aimAssistEnabled) {
+      if (!CloudesConfig.modEnabled || !CloudesConfig.aimAssistEnabled) {
          if (this.target != null) {
             this.engine.reset();
             this.target = null;
@@ -125,7 +119,7 @@ public class AimAssistHandler {
       this.selectTarget();
       boolean attacking = mc.gameSettings.keyBindAttack.isKeyDown();
       if (this.target != null && !this.targetFrozen
-            && (attacking || !AimHelper.config.requireClick)) {
+            && (attacking || !CloudesConfig.aimRequireClick)) {
          this.aimAtTarget();
       }
    }
@@ -158,19 +152,19 @@ public class AimAssistHandler {
          return;
       }
       String name = hit.getName();
-      boolean nowIgnored = !AimHelper.config.isIgnored(name);
+      boolean nowIgnored = !CloudesConfig.isIgnoredPlayer(name);
       if (nowIgnored) {
-         AimHelper.config.addIgnored(name);
+         CloudesConfig.addIgnoredPlayer(name);
          mc.thePlayer.addChatMessage(new ChatComponentText(
                EnumChatFormatting.GREEN + "[Cloudes] " + EnumChatFormatting.WHITE + name
                      + " is now ignored - the aim assist will not target them"));
       } else {
-         AimHelper.config.removeIgnored(name);
+         CloudesConfig.removeIgnoredPlayer(name);
          mc.thePlayer.addChatMessage(new ChatComponentText(
                EnumChatFormatting.GREEN + "[Cloudes] " + EnumChatFormatting.WHITE + name
                      + " can be targeted again"));
       }
-      AimHelper.config.save(ArmorRepairConfig.getConfigFile());
+      CloudesConfig.requestSave();
       DebugLog.log("aim", "ignore key: " + name + " -> "
             + (nowIgnored ? "ignored" : "targetable") + " (crosshair toggle)");
    }
@@ -194,10 +188,10 @@ public class AimAssistHandler {
       if (mc.thePlayer == null || mc.theWorld == null || mc.currentScreen != null) {
          return;
       }
-      if (AimHelper.aimAssistEnabled && AimHelper.isSuppressed()) {
+      if (CloudesConfig.aimAssistEnabled && AimHelper.isSuppressed()) {
          event.right.add(EnumChatFormatting.YELLOW + "Aim paused ("
                + keyName(AimHelper.pauseKey) + " held)");
-      } else if (AimHelper.aimAssistEnabled && this.target != null && this.target instanceof EntityPlayer) {
+      } else if (CloudesConfig.aimAssistEnabled && this.target != null && this.target instanceof EntityPlayer) {
          event.right.add(EnumChatFormatting.GREEN + "Aim: "
                + ((EntityPlayer) this.target).getName()
                + (this.targetFrozen ? EnumChatFormatting.YELLOW + " (blocked)" : ""));
@@ -206,7 +200,7 @@ public class AimAssistHandler {
             && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.ENTITY
             && mc.objectMouseOver.entityHit instanceof EntityPlayer) {
          EntityPlayer hit = (EntityPlayer) mc.objectMouseOver.entityHit;
-         if (AimHelper.config.isIgnored(hit.getName())) {
+         if (CloudesConfig.isIgnoredPlayer(hit.getName())) {
             event.right.add(EnumChatFormatting.RED + hit.getName() + " is ignored ("
                   + keyName(AimHelper.ignoreKey) + " toggles)");
          }
@@ -222,8 +216,8 @@ public class AimAssistHandler {
     * a ray each.
     */
    private void selectTarget() {
-      double maxDistance = AimHelper.config.maxDistance;
-      double halfCone = AimHelper.config.fov / 2.0;
+      double maxDistance = CloudesConfig.aimMaxDistance;
+      double halfCone = CloudesConfig.aimFov / 2.0;
       List<TargetEngine.Candidate> candidates =
             new ArrayList<TargetEngine.Candidate>();
       Object current = this.engine.currentTarget();
@@ -237,10 +231,10 @@ public class AimAssistHandler {
                && !this.isNpc((EntityPlayer) living);
          boolean hostileMob = living instanceof EntityMob;
          if (living.isDead
-               || !((AimHelper.config.onlyPlayers && realPlayer)
-                     || (AimHelper.config.onlyMobs && hostileMob))
+               || !((CloudesConfig.aimOnlyPlayers && realPlayer)
+                     || (CloudesConfig.aimOnlyMobs && hostileMob))
                || (realPlayer
-                     && AimHelper.config.isIgnored(((EntityPlayer) living).getName()))) {
+                     && CloudesConfig.isIgnoredPlayer(((EntityPlayer) living).getName()))) {
             continue;   // never eligible: dead, wrong type or ignored
          }
          double distance = this.mc.thePlayer.getDistanceToEntity(entity);
@@ -261,7 +255,7 @@ public class AimAssistHandler {
       }
 
       TargetEngine.Decision decision = this.engine.update(candidates,
-            maxDistance, AimHelper.config.fov);
+            maxDistance, CloudesConfig.aimFov);
       this.target = (Entity) decision.target;
       this.targetFrozen = this.target != null && !decision.aim;
    }
@@ -320,11 +314,11 @@ public class AimAssistHandler {
          float currentPitch = this.mc.thePlayer.rotationPitch;
          float yawDiff = MathHelper.wrapAngleTo180_float((float)yaw - currentYaw);
          float pitchDiff = MathHelper.wrapAngleTo180_float((float)pitch - currentPitch);
-         float strength = AimHelper.config.strength;
-         float horizontalStr = AimHelper.config.horizontalStrength;
-         float verticalStr = AimHelper.config.verticalStrength;
-         if (AimHelper.config.smoothAim) {
-            float smoothFactor = AimHelper.config.smoothFactor;
+         float strength = CloudesConfig.aimStrength;
+         float horizontalStr = CloudesConfig.aimHorizontalStrength;
+         float verticalStr = CloudesConfig.aimVerticalStrength;
+         if (CloudesConfig.aimSmooth) {
+            float smoothFactor = CloudesConfig.aimSmoothFactor;
             yawDiff *= smoothFactor;
             pitchDiff *= smoothFactor;
          }
@@ -341,7 +335,7 @@ public class AimAssistHandler {
             return;
          }
 
-         if (!AimHelper.config.silent) {
+         if (!CloudesConfig.aimSilent) {
             this.mc.thePlayer.rotationYaw = currentYaw + yawDelta;
             this.mc.thePlayer.rotationPitch = currentPitch + pitchDelta;
          } else {
@@ -366,7 +360,7 @@ public class AimAssistHandler {
     *         must use the direct rotation instead
     */
    private boolean aimExternal(float yawDelta, float pitchDelta) {
-      if (!AimHelper.config.helperAim) {
+      if (!CloudesConfig.aimHelperAim) {
          return false;
       }
       // the cinematic camera's smoothing filter spreads one input over many
@@ -377,10 +371,10 @@ public class AimAssistHandler {
          return false;
       }
       int dx = AimMouseMath.yawCounts(this.mc.gameSettings.mouseSensitivity,
-            yawDelta * (AimHelper.config.silent ? 0.15F : 1.0F));
+            yawDelta * (CloudesConfig.aimSilent ? 0.15F : 1.0F));
       int dy = AimMouseMath.pitchCounts(this.mc.gameSettings.mouseSensitivity,
             this.mc.gameSettings.invertMouse,
-            pitchDelta * (AimHelper.config.silent ? -0.15F : 1.0F));
+            pitchDelta * (CloudesConfig.aimSilent ? -0.15F : 1.0F));
       if (dx == 0 && dy == 0) {
          return true;   // correction smaller than one mouse count this tick
       }
